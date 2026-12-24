@@ -126,3 +126,13 @@
   - 画面（`index.html`・`style.css`・`main.ts` のつなぎ、Cmd+E の `preventDefault`、最小の幅での見た目、暗い画面のエディタの色）はテストで確かめられない。設計メモの「目視確認」に書いた。
   - 暗い画面では、CodeMirror の既定の色付け（`defaultHighlightStyle`）の一部の色が背景に対して薄く見えるかもしれない（依存を足さずに直す方法は色の指定を増やすことになるので、今回は背景・文字・行番号の欄だけを変数にした）。
 - テストレビューへの対応: 採用 1 件・却下 0 件。§4.3 の「やり直し」のテストが無いという指摘を採用し、`tests/editor.test.ts` に 2 件（やり直しで戻る・取り消していなければ変わらない）を足した。見本の実装で 18 件が通り、`npx tsc --noEmit` の誤りは、まだ無いモジュールとそれに伴う暗黙の `any` だけのまま。
+
+## T04 実装  (2026-12-25 07:04)
+- 変更ファイル: src/core/shortcuts.ts, src/ui/workspace.ts, src/ui/editor.ts, index.html, src/ui/style.css, src/main.ts
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T04.md` の実装方針に従い、`src/core/shortcuts.ts` を DOM 型に依存せずに実装した。`isComposing`・`shiftKey`・`altKey` が真のとき、および macOS の Ctrl や非 macOS の Meta、対象外キーは `null` を返すようにした。
+  - `src/ui/workspace.ts` では `./editor` を（型含め）一切 import せず、`CreateEditor` 型を自身で定義した。初期状態で `editorPane.hidden = true` とし、400 ms のデバウンスは既存の `debounce`（`setTimeout`）を使用した。`loadEditor` 失敗時は `loading = null` に戻して `editorPane.hidden` を `true` のままにし、読み込み中の `setText` や `setMode('view')` に対して完了時点の最新状態が反映されるようにした。
+  - `src/ui/editor.ts` では `codemirror` と `@codemirror/lang-markdown` のみを import し、`basicSetup`・`markdown()`・`EditorView.lineWrapping`・`EditorView.darkTheme`・`EditorView.theme`（CSS 変数参照）・`EditorView.updateListener` を組み込んだ。`setText` では取り消し履歴を残さず `onChange` を呼ばないよう `EditorView` を破棄・再生成し、フォーカス状態のみ引き継いだ。
+  - `index.html`・`src/ui/style.css`・`src/main.ts` を更新し、ツールバー（`#toggle-mode`、`.status`）と左右 2 ペイン（`#editor[hidden]` と `.preview-pane`）を追加し、`main.ts` から `import('./ui/editor')` による遅延読み込みと窓全体の `keydown`（`capture: true`、`isComposing || keyCode === 229` 判定）を接続した。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
+- 未解決: なし（`npm test`・`npm run build` および画面の目視確認はスクリプト・人の確認待ち）

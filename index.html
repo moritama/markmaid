@@ -8,7 +8,14 @@
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
-    <main id="preview" class="preview" aria-label="プレビュー"></main>
+    <header class="toolbar">
+      <button id="toggle-mode" type="button" aria-pressed="false" title="閲覧と編集を切り替える">編集</button>
+      <p class="status" role="status"></p>
+    </header>
+    <div class="panes">
+      <section id="editor" class="editor-pane" aria-label="エディタ" hidden></section>
+      <div class="preview-pane"><main id="preview" class="preview" aria-label="プレビュー"></main></div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
