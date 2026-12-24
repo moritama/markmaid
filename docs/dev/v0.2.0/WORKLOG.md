@@ -72,3 +72,22 @@
   - `docs/design-notes.md` の改行の扱いに関する記述へ、CR だけの改行と NUL を含むファイルの扱いを追記した。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
 - 未解決: なし（`npm test`・`npm run build` はスクリプトの確認待ち）
+
+## T03 設計  (2026-12-25 06:42)
+- 変更ファイル: docs/dev/v0.2.0/design/T03.md, tests/markdown-mermaid.test.ts, tests/preview.test.ts, tests/preview-mermaid-real.test.ts
+- 判断したこと:
+  - 言語の指定の「最初の語」は、前後の空白を除いて最初の空白までとした（marked の既定の `code` と同じ取り出し方）。`~~~` の囲みも図にする。大文字の `Mermaid` は仕様に無いのでテストしない。
+  - 読み込みに失敗したときは、図ごとにその場所をエラーの表示にする（§3.3 の「描けなかった図は、その場所を…置き換え」と同じ扱い）。失敗の後は読み込みの Promise を捨て、次の図のある `update` で試し直す。
+  - 古い結果は、終わる順番を入れ替えて確かめる（図の描画・図のエラー・読み込みの成功・読み込みの失敗・3 件の update）。待ちは手で解決する Promise で作り、時間の長さには頼らない。
+  - テーマは `matchMedia('(prefers-color-scheme: dark)').matches` で決め、`matchMedia` が無い環境でも失敗せず `default` とした（`update` は失敗しない、から導いた）。
+  - 「図は 1 つずつ描く」は、偽の mermaid が最初の誤りで残りを描かないことで確かめ、`run` の呼ばれた回数には頼らない。
+  - 「本文は図を描き終わる前に画面にある」を、§3.3 の順番（結果を入れてから描く）から確かめる。
+  - 既存のテストは変えていない。実装の前の実行で、新しい 3 ファイルが「機能がまだ無い」ことで失敗し（`div.mermaid` が 0 個、`src/ui/preview.ts` が無い）、既存の 8 ファイルは通ることを確かめた。`npx tsc --noEmit` の誤りは、まだ無い `../src/ui/preview` の 2 件だけ。
+  - 設計の確かめとして、コミットしない場所（`.agy-out/`）に見本の実装を置き、3 ファイル・既存のテスト・総合チェックの T03 が通ること、壊した見本で落ちること、型検査が通ることを確かめた。
+- 外部の事実:
+  - mermaid 13.0.0 の `run`・`RunOptions`・`initialize` の型、`run` の要素ごとの描き方、`INTEGRATOR_ONLY_KEYS`、既定の `secure` — `node_modules/@mermaid-js/mermaid-base/dist/dom.{d.ts,js}`、`@mermaid-js/core/dist/config/`（2026-12-25）
+  - marked 18.4.4 の `renderer.code` と、`false` を返すと既定に戻ること — `node_modules/marked/lib/marked.d.ts`・`marked.esm.js`（2026-12-25）
+  - `matchMedia` と `prefers-color-scheme` — https://developer.mozilla.org/en-US/docs/Web/API/Window/matchMedia 、https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme （2026-12-25）
+- 未解決:
+  - mermaid 13 では `securityLevel` を文書から変えられず、`strict` と `loose` で出力も同じだったため、本物の mermaid のテストは `strict` と `loose` を見分けられない（危ない形が出ないことの回帰の確認にとどまる）。アプリ側の設定は偽物のテストで `initialize` の値として確かめる。設計メモの「仕様の解釈」に書いた。
+  - テーマは起動中の OS の切り替えには追従しない（`initialize` は 1 回。§6 の目視も「開き直すと」）。
