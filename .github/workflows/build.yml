@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_NAME: markmaid
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest] # macos-latest は Apple Silicon
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Rust の用意
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+
+      # 配布用のビルドは、PR では行わない
+      - name: Windows の単体 exe を作って Zip にする
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          npm run tauri build -- --no-bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path "src-tauri/target/release/$env:APP_NAME.exe" -DestinationPath "$env:APP_NAME-windows-x64.zip"
+      - name: macOS の app を作って Zip にする
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: |
+          npm run tauri build -- --bundles app
+          ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/Markmaid.app" "$APP_NAME-macos-arm64.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ env.APP_NAME }}-*.zip
+          archive: false # すでに Zip なので、二重に固めない
+          if-no-files-found: error
+          retention-days: 14
