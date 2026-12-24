@@ -48,3 +48,17 @@
   - `docs/design-notes.md` の T01 申し送り行を済みの表現に更新した。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した。
 - 未解決: なし（`npm test`・`npm run build`・`cargo check` および目視確認はスクリプト・人の確認待ち）。
+
+## T02 設計  (2026-12-25 05:41)
+- 変更ファイル: docs/dev/v0.2.0/design/T02.md, tests/text-file-detect.test.ts
+- 判断したこと:
+  - 改行の数え方を式で決めた: CRLF の数・CRLF の一部でない LF の数・直後が LF でない CR の数。`eol` は CRLF > LF なら `crlf`（CR は数えない。同数は `lf`）、`mixedEol` は CR が 1 つ以上か、CRLF と LF が両方あるとき。CR をどちらかに数える誤りを捕まえる境界のケース（CRLF 1・LF 0・CR 2 → crlf、CRLF 1・LF 1・CR 1 → lf）を入れた。
+  - `\n\r` は LF の後の CR だけの改行、`\r\r\n` は CR だけの改行と CRLF として読む。
+  - NUL は場所（先頭・途中・末尾・BOM の直後）を問わず `{ ok: false, reason: 'not-utf8' }`。NUL 以外の制御文字は仕様に無いので確かめない。
+  - 知らせる文は、文言に頼らず `UTF-8`・`CRLF`・単独の `LF`（`/(^|[^R])LF/`）の語と `null` かどうかだけを確かめる。`mixedEolNotice` は `bom` を見ない。
+  - 既存の `tests/text-file.test.ts` は変えず、新しいファイルに分けた。既存のテストは変えていない。
+  - 実装の前の実行で、新しいテストの 38 件が機能が無いことで失敗し、ほかのテストファイル 7 件は通ることを確かめた。`npx tsc --noEmit` の誤りは、まだ無い 2 つの関数だけ。
+- 外部の事実:
+  - `TextDecoder` の `fatal: true` は読めないバイト列で `TypeError`、`ignoreBOM: true` は BOM を結果に残す — https://encoding.spec.whatwg.org/ §7.1・§7.2（2026-12-25）
+  - バイト `00` は UTF-8 として正しく U+0000 になる — https://encoding.spec.whatwg.org/#utf-8-decoder §8.1.1（原文は読めず要約で確認）と、実行した結果（2026-12-25）
+- 未解決: なし
