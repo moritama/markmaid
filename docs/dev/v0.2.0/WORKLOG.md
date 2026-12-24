@@ -62,3 +62,13 @@
   - `TextDecoder` の `fatal: true` は読めないバイト列で `TypeError`、`ignoreBOM: true` は BOM を結果に残す — https://encoding.spec.whatwg.org/ §7.1・§7.2（2026-12-25）
   - バイト `00` は UTF-8 として正しく U+0000 になる — https://encoding.spec.whatwg.org/#utf-8-decoder §8.1.1（原文は読めず要約で確認）と、実行した結果（2026-12-25）
 - 未解決: なし
+
+## T02 実装  (2026-12-25 05:45)
+- 変更ファイル: src/core/text-file.ts, docs/design-notes.md
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T02.md` に従い、`decodeTextFile` で UTF-8 復号後に U+0000（`\0`）が含まれていれば `{ ok: false, reason: 'not-utf8' }` を返すようにした。
+  - 改行コードの判定では `\r\n`（CRLF）、直後が `\n` でない `\r`（CR）、`\r\n` の一部でない `\n`（LF）をそれぞれ数え、`eol` は `crlf > lf` のときのみ `'crlf'`（CR は数えない）、`mixedEol` は `cr > 0 || (crlf > 0 && lf > 0)` とした。本文の置換は `raw.replace(/\r\n?/g, '\n')` で `\r\n` を先に 1 つの `\n` として扱うようにした。
+  - `openFailureMessage('not-utf8')` は `'UTF-8 のテキストではないため、開けません。'` とし、`mixedEolNotice(format)` は `format.mixedEol` が `false` のとき `null`、`true` のときは `format.eol` に応じて `'CRLF'` または `'LF'` を含む日本語の案内文を返すようにした（`format.bom` は参照しない）。
+  - `docs/design-notes.md` の改行の扱いに関する記述へ、CR だけの改行と NUL を含むファイルの扱いを追記した。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
+- 未解決: なし（`npm test`・`npm run build` はスクリプトの確認待ち）

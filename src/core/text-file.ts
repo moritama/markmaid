@@ -4,7 +4,7 @@ export type Eol = 'lf' | 'crlf';
 export interface TextFormat {
   eol: Eol;
   bom: boolean;
-  /** CRLF と LF が混ざっていたか（保存すると eol の方にそろう） */
+  /** 改行コードが混ざっていたか、CR だけの改行があったか（保存すると eol の方にそろう） */
   mixedEol: boolean;
 }
 
@@ -24,16 +24,43 @@ export function decodeTextFile(bytes: Uint8Array): DecodeResult {
   } catch {
     return { ok: false, reason: 'not-utf8' };
   }
+  // BOM の無い UTF-16 など、UTF-8 として読めても NUL を含むものは開かない
+  if (raw.includes('\0')) {
+    return { ok: false, reason: 'not-utf8' };
+  }
+
   const bom = raw.startsWith(BOM);
   if (bom) raw = raw.slice(1);
 
   const crlf = raw.match(/\r\n/g)?.length ?? 0;
+  const cr = raw.match(/\r(?!\n)/g)?.length ?? 0;
   const lf = (raw.match(/\n/g)?.length ?? 0) - crlf;
+
   return {
     ok: true,
-    text: raw.replaceAll('\r\n', '\n'),
-    format: { eol: crlf > lf ? 'crlf' : 'lf', bom, mixedEol: crlf > 0 && lf > 0 },
+    // CR が CRLF の一部でもあるため、\r\n を先に 1 つの改行として置き換える
+    text: raw.replace(/\r\n?/g, '\n'),
+    format: {
+      eol: crlf > lf ? 'crlf' : 'lf',
+      bom,
+      mixedEol: cr > 0 || (crlf > 0 && lf > 0),
+    },
   };
+}
+
+/** ファイルを開けなかった理由を、利用者に知らせる文にする */
+export function openFailureMessage(reason: 'not-utf8'): string {
+  switch (reason) {
+    case 'not-utf8':
+      return 'UTF-8 のテキストではないため、開けません。';
+  }
+}
+
+/** 改行コードが混ざっていて保存でそろう場合に、知らせる文を返す */
+export function mixedEolNotice(format: TextFormat): string | null {
+  if (!format.mixedEol) return null;
+  const target = format.eol === 'crlf' ? 'CRLF' : 'LF';
+  return `改行コードが混ざっていたため、${target} にそろえて保存します。`;
 }
 
 /** 覚えておいた形式に戻してバイト列にする */

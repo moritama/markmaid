@@ -12,7 +12,7 @@
 
 - 画面に HTML を入れる道は `renderMarkdown` だけにする。
 - CodeMirror と mermaid は、使う所で `import()` する。`src/main.ts` から静的に読み込まない。
-- 本文は、アプリの中では常に LF で持つ。元の改行と BOM は `TextFormat` に入れておき、保存のときに戻す。CRLF と LF が同数なら LF にそろえる。
+- 本文は、アプリの中では常に LF で持つ。元の改行と BOM は `TextFormat` に入れておき、保存のときに戻す。CRLF と LF が同数なら LF にそろえる。CR だけの改行も LF として読み、`mixedEol` とする。NUL（U+0000）を含むものは開かない。
 
 ## 決めたことと理由
 
