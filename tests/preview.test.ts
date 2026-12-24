@@ -227,7 +227,8 @@ describe('描けなかった図', () => {
     const p = createPreview(root, { loadMermaid: async () => fakeMermaid() });
     await p.update(`<p>前</p>\n\n${block('BAD')}\n<p>後</p>`);
     const error = alerts(root)[0]!;
-    const all = [...root.querySelectorAll('p, .mermaid-error[role="alert"]')];
+    // エラーの表示の中の書き方は問わない（中の <p> などは数えない）
+    const all = [...root.querySelectorAll('p, .mermaid-error[role="alert"]')].filter((e) => e === error || !error.contains(e));
     expect(all.map((e) => (e === error ? 'error' : e.textContent))).toEqual(['前', 'error', '後']);
   });
 
@@ -314,8 +315,9 @@ describe('mermaid の読み込みに失敗したとき', () => {
 
 describe('古い描画が後から終わっても、新しい内容のまま', () => {
   it.each([
-    ['古い方が後に終わる', ['old', 'new'] as const],
-    ['新しい方が後に終わる', ['new', 'old'] as const],
+    // order は解決する順番。先頭から解決する
+    ['古い方が後に終わる', ['new', 'old'] as const],
+    ['新しい方が後に終わる', ['old', 'new'] as const],
   ])('図の描画が待たされる（%s）', async (_name, order) => {
     const gates = { old: deferred<void>(), new: deferred<void>() };
     const gate: Gate = (t) => (t.includes('old') ? gates.old.promise : gates.new.promise);
