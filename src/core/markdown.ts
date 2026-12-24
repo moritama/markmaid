@@ -1,7 +1,26 @@
 import DOMPurify from 'dompurify';
 import { Marked } from 'marked';
 
-const marked = new Marked({ gfm: true, async: false });
+const escapeHtml = (s: string): string =>
+  s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const marked = new Marked({
+  gfm: true,
+  async: false,
+  renderer: {
+    code({ text, lang }) {
+      // info string の先頭語が mermaid の場合のみ図用の div に変換し、それ以外は既定の描画に委ねる
+      const first = (lang ?? '').trim().match(/^\S*/)?.[0] ?? '';
+      if (first !== 'mermaid') return false;
+      return `<div class="mermaid">${escapeHtml(text)}</div>\n`;
+    },
+  },
+});
 
 /**
  * Markdown を、画面に入れてよい HTML に変換する。

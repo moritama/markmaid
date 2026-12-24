@@ -42,7 +42,7 @@ Linux の WebKitGTK 2.52.6 で、ビルドしたアプリを動かして確か�
 
 ## 後のタスクへの申し送り
 
-- **T03**：mermaid 13 で `mermaidAPI` は無くなった。`render()` は画面なし（Node.js）でも動くので、図の変換と安全の確認は夜のテストでできる。構文エラーは `MermaidError` で、行と列が入る。無視された設定は結果の `warnings` に `CONFIG_SECURE_KEY` として出る。HTML のラベルは、既定では文字として表示される。
+- **T03**（済み）：`renderMarkdown` で `mermaid` コードブロックを `<div class="mermaid">` に変換（HTML エスケープ済み）し、`createPreview` で `loadMermaid` による遅延読み込み・`initialize`（`startOnLoad: false`、`securityLevel: 'strict'`、OS 外観連動の `theme`）・1 つずつの描画・`.mermaid-error[role="alert"]` への置換・世代管理による古い描画の破棄を実装した。
 - **T05**：`scopeDroppedPaths` を `false` にした分の、Rust 側の許可が要る（上の表）。
 - **T01**（済み）：`http:`・`https:`・`mailto:` だけを `classifyLink` と `capabilities/default.json` の `opener:allow-open-url` で許可し、OS のブラウザで開くようにした。それ以外は `preventDefault` だけ行う。
 - 仕様書の「決めること」のうち、2（`.md` から起動）・3（同じフォルダの画像）・4（外での変更の検知）は、T01〜T06 のどこにも入っていない。段階 2 で指示書を書くときに割り当てる。

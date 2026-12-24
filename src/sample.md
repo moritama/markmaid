@@ -26,3 +26,12 @@ const message = 'こんにちは';
 > 引用です。
 
 [リンクの見本](https://example.com/)
+
+## 図
+
+```mermaid
+graph LR
+  A[開く] --> B{編集する?}
+  B -- はい --> C[保存する]
+  B -- いいえ --> D[閉じる]
+```

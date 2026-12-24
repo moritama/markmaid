@@ -94,3 +94,14 @@
 - テストレビューへの対応: 採用 2 件・却下 0 件。
   - 採用: 「`図の描画が待たされる（%s）` のケース名と解決の順番が逆」。名前と順番の対応を直した（確かめる中身は同じ）。
   - 採用: 「`エラーの表示は、図のあった場所に出る` がエラーの表示の中の `<p>` も拾う（overfit）」。中の書き方は §2 で実装に任されているため、エラーの表示の子孫を除いて並べるようにした。場所を確かめることは残した。
+
+## T03 実装  (2026-12-25 06:49)
+- 変更ファイル: src/core/markdown.ts, src/ui/preview.ts, src/main.ts, src/sample.md, src/ui/style.css, docs/design-notes.md
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T03.md` の実装方針に従い、`renderMarkdown` の `Marked` に `renderer.code` を追加した。info string の最初の語が `mermaid` の場合のみ `&` を先頭に HTML エスケープして `<div class="mermaid">…</div>` を返し、それ以外は `false` を返して既定描画に戻した。DOMPurify の設定は変更していない。
+  - `src/ui/preview.ts` を新規作成し、`createPreview` に `generation` カウンタと `loading` Promise による状態管理を実装した。`loadMermaid` または `initialize` が失敗した場合は `loading = null` に戻して例外を再送出し、次の図のある `update` で再試行できるようにした。古い描画は `gen !== generation` で破棄し、画面を更新しない。
+  - `initialize` の設定は `startOnLoad: false`、`securityLevel: 'strict'`、および `window.matchMedia('(prefers-color-scheme: dark)').matches` に応じた `theme`（`dark` / `default`）とし、`matchMedia` が無い・例外を投げる環境では `default` にフォールバックするようにした。
+  - `api.run({ nodes: [node] })` で図を 1 つずつ描画し、失敗時は `node.replaceWith` で `.mermaid-error[role="alert"]` 要素へ置換し、エラー理由を `textContent` のみで設定した（mermaid が挿入した `svg.mermaid-error` ごと除去）。
+  - `src/main.ts` で `createPreview` を使い、`loadMermaid` に `async () => (await import('mermaid')).default` を渡した（`src/` からの静的 import なし）。`src/sample.md` 末尾に `## 図` 節を追加し、`src/ui/style.css` に `--danger` 変数と `.mermaid` / `.mermaid-error` スタイルを追加した。`docs/design-notes.md` の T03 申し送り行を済みの表現に更新した。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
+- 未解決: なし（`npm test`・`npm run build` および目視確認はスクリプト・人の確認待ち）

@@ -6,6 +6,7 @@
   --line: light-dark(#d1d9e0, #3d4148);
   --soft: light-dark(#f3f5f7, #2a2c31);
   --link: light-dark(#0969da, #6cb0ff);
+  --danger: light-dark(#cf222e, #ff7b72);
 }
 * { box-sizing: border-box; }
 body {
@@ -28,3 +29,16 @@ body {
 .preview th, .preview td { border: 1px solid var(--line); padding: 0.4em 0.8em; }
 .preview th { background: var(--soft); }
 .preview img { max-width: 100%; }
+.preview .mermaid { margin: 1em 0; overflow-x: auto; text-align: center; }
+.preview .mermaid svg { max-width: 100%; height: auto; }
+.preview .mermaid-error {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--danger);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}
