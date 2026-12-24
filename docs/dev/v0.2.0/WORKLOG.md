@@ -105,3 +105,23 @@
   - `src/main.ts` で `createPreview` を使い、`loadMermaid` に `async () => (await import('mermaid')).default` を渡した（`src/` からの静的 import なし）。`src/sample.md` 末尾に `## 図` 節を追加し、`src/ui/style.css` に `--danger` 変数と `.mermaid` / `.mermaid-error` スタイルを追加した。`docs/design-notes.md` の T03 申し送り行を済みの表現に更新した。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
 - 未解決: なし（`npm test`・`npm run build` および目視確認はスクリプト・人の確認待ち）
+
+## T04 設計  (2026-12-25 06:58)
+- 変更ファイル: docs/dev/v0.2.0/design/T04.md, tests/shortcuts.test.ts, tests/workspace.test.ts, tests/editor.test.ts
+- 判断したこと:
+  - `shortcutFor` の Mod は、macOS は Cmd だけ、ほかは Ctrl だけとした（macOS でない OS の Meta は Mod ではない）。Cmd と Ctrl の同時押しは仕様に無いのでテストしない。
+  - `createWorkspace` の読み込みの途中の順番は、最後に頼まれたモードと最後の文書が勝つとした（読み込み中の `setText` はできたエディタに出る。読み込み中に閲覧へ戻されたら閲覧のまま。`loadEditor` は 1 回）。AGENTS.md の非同期の規約と §4.2 から。
+  - 読み込みに失敗したときは `editorPane.hidden` を `true` のままにする（エディタの無い空の場所を見せない。安全側）。
+  - デバウンスは偽のタイマーで、最後の入力から 399 ms と 400 ms の境界を、入力 0・1・2・3 回と、`setText`・閲覧へ戻すとの順番の入れ替えで確かめる。式は設計メモの「境界の値」。
+  - `createEditor` は本物の CodeMirror で確かめる。取り消し・検索はキー（Mod+Z・Mod+F）を送って確かめ、`@codemirror/…`（`package.json` に無い間接の依存）をテストから import しない。jsdom の `Range.getClientRects` が無いため CodeMirror の測る処理が処理されない例外になるので、`tests/editor.test.ts` の中だけで補った。
+  - `src/` から `@codemirror/state` などを import しないよう、`setText` は view を作り直す形を勧めた（`codemirror` と `@codemirror/lang-markdown` だけで書ける）。
+  - §4.3 の「CodeMirror を import するのは editor.ts だけ、import() で読む」を、`src/` の文字を読むテストで確かめる。
+  - 既存のテストは変えていない。実装の前の実行で、新しい 3 ファイルは、まだ無いモジュールのために失敗し、既存の 11 ファイル（182 件）は通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール 3 件と、それに伴う暗黙の `any` 4 件だけ。
+  - 設計の確かめとして、コミットしない場所（`.agy-out/`）に見本の実装を置き、3 ファイル（63 件）・`tests/preview*.test.ts`・`tests/debounce.test.ts`・総合チェックの `T04.check.ts` が通ること、`tests/` を含む型検査が通ること、壊した見本 2 通りでそれぞれ 31 件・15 件が落ちることを確かめた。
+- 外部の事実:
+  - CodeMirror（`codemirror` 6.0.2、`@codemirror/view` 6.44.4、`@codemirror/commands` 6.11.2、`@codemirror/search` 6.7.3、`@codemirror/lang-markdown` 6.5.3）の API・キー・`Mod` の決め方 — `node_modules/` の型定義とソース、https://codemirror.net/docs/ref/ （2026-12-25）
+  - 変換中の `keydown` は `isComposing || keyCode === 229` で見分ける — https://developer.mozilla.org/en-US/docs/Web/API/Element/keydown_event （2026-12-25）
+  - jsdom 31.3.0 で CodeMirror が動くこと、`Range.getClientRects` が無いこと — 実行した結果（2026-12-25）
+- 未解決:
+  - 画面（`index.html`・`style.css`・`main.ts` のつなぎ、Cmd+E の `preventDefault`、最小の幅での見た目、暗い画面のエディタの色）はテストで確かめられない。設計メモの「目視確認」に書いた。
+  - 暗い画面では、CodeMirror の既定の色付け（`defaultHighlightStyle`）の一部の色が背景に対して薄く見えるかもしれない（依存を足さずに直す方法は色の指定を増やすことになるので、今回は背景・文字・行番号の欄だけを変数にした）。
