@@ -24,6 +24,7 @@
 | `scopeDroppedPaths` を `false` | 既定の `true` だと、ドロップしたフォルダの中身すべてに許可が広がる。副作用として、ドロップしたファイルも読めなくなる。T05 で Rust 側に、対象の拡張子の「ファイル」だけを `allow_file` する処理を足す |
 | WebView2 が無いことを画面で知らせる | 起動の前に `tauri::webview_version()` で調べ、無ければ OS のメッセージで理由と入手先を出す |
 | exe のマニフェストに `asInvoker` を書く | 管理者権限を求めないことを明記する。既定のマニフェストには実行レベルの指定が無い |
+| macOS のビルドは、Intel の実行環境（`macos-26-intel`）で Apple Silicon 向けに行う | Apple Silicon の実行環境（`macos-latest`）は、2026-12-25 に 2 回続けて空き不足で始まらなかった |
 | macOS は 13.3 以上 | ビルドの対象を Safari 16.4 にしたため。13.3 が Safari 16.4 の世代 |
 | macOS は ad-hoc 署名（`signingIdentity: "-"`） | Apple Silicon では、ダウンロードしたアプリに署名が必須。警告は残る |
 | 取り除くタグに `style` と `form` を足す | 文書がアプリの画面の見た目を変えたり、入力欄を偽装したりできないようにする |

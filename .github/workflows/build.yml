@@ -22,7 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest] # macos-latest は Apple Silicon
+        # macOS は、Apple Silicon の実行環境が空き不足で始まらないことがあるため、
+        # Intel の実行環境で Apple Silicon 向けにビルドする
+        os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -35,6 +37,9 @@ jobs:
           cache: npm
       - name: Rust の用意
         run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - name: Apple Silicon 向けの用意
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
@@ -55,8 +60,8 @@ jobs:
       - name: macOS の app を作って Zip にする
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: |
-          npm run tauri build -- --bundles app
-          ditto -c -k --keepParent "src-tauri/target/release/bundle/macos/Markmaid.app" "$APP_NAME-macos-arm64.zip"
+          npm run tauri build -- --bundles app --target aarch64-apple-darwin
+          ditto -c -k --keepParent "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Markmaid.app" "$APP_NAME-macos-arm64.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
