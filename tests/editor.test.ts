@@ -61,6 +61,20 @@ const pressMod = (parent: HTMLElement, key: string): boolean => {
   return event.defaultPrevented;
 };
 
+/** やり直しのキーを押す。CodeMirror の既定（historyKeymap）は Mod+Y、macOS だけ Mod+Shift+Z */
+const pressRedo = (parent: HTMLElement): boolean => {
+  const isMac = /Mac/.test(navigator.platform);
+  const event = new KeyboardEvent('keydown', {
+    key: isMac ? 'Z' : 'y',
+    shiftKey: isMac,
+    bubbles: true,
+    cancelable: true,
+    ...MOD,
+  });
+  viewIn(parent).contentDOM.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
 describe('作る', () => {
   it('parent の中に、渡した文字のエディタを 1 つだけ作る', () => {
     const parent = mount();
@@ -121,6 +135,29 @@ describe('編集', () => {
     expect(docOf(parent)).toBe('one');
     // 取り消しも文書の変更なので、利用者に見える内容と onChange の値がそろう
     expect(onChange.mock.calls.at(-1)).toEqual(['one']);
+  });
+
+  it('やり直し（Mod+Y。macOS は Mod+Shift+Z）で、取り消した編集が戻り、onChange に届く', () => {
+    const parent = mount();
+    const onChange = vi.fn((_t: string) => {});
+    createEditor(parent, 'one', onChange);
+    typeAtEnd(parent, '!');
+    expect(pressMod(parent, 'z')).toBe(true);
+    expect(docOf(parent)).toBe('one');
+    expect(pressRedo(parent)).toBe(true);
+    expect(docOf(parent)).toBe('one!');
+    expect(onChange.mock.calls.at(-1)).toEqual(['one!']);
+  });
+
+  it('取り消していなければ、やり直しで文書は変わらず、onChange も呼ばない', () => {
+    const parent = mount();
+    const onChange = vi.fn((_t: string) => {});
+    createEditor(parent, 'one', onChange);
+    typeAtEnd(parent, '!');
+    onChange.mockClear();
+    pressRedo(parent);
+    expect(docOf(parent)).toBe('one!');
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('検索（Mod+F）で、検索の欄が開く', () => {
