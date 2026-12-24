@@ -23,19 +23,21 @@
 | `style-src` に `'unsafe-inline'` を入れ、`dangerousDisableAssetCspModification` を `["style-src"]` にする | mermaid の SVG と CodeMirror が、実行中に `<style>` を足すため。Tauri が nonce を足すと `'unsafe-inline'` が無効になる。スクリプト側は緩めない |
 | `scopeDroppedPaths` を `false` | 既定の `true` だと、ドロップしたフォルダの中身すべてに許可が広がる。副作用として、ドロップしたファイルも読めなくなる。T05 で Rust 側に、対象の拡張子の「ファイル」だけを `allow_file` する処理を足す |
 | WebView2 が無いことを画面で知らせる | 起動の前に `tauri::webview_version()` で調べ、無ければ OS のメッセージで理由と入手先を出す |
+| exe のマニフェストに `asInvoker` を書く | 管理者権限を求めないことを明記する。既定のマニフェストには実行レベルの指定が無い |
 | macOS は 13.3 以上 | ビルドの対象を Safari 16.4 にしたため。13.3 が Safari 16.4 の世代 |
 | macOS は ad-hoc 署名（`signingIdentity: "-"`） | Apple Silicon では、ダウンロードしたアプリに署名が必須。警告は残る |
 | 取り除くタグに `style` と `form` を足す | 文書がアプリの画面の見た目を変えたり、入力欄を偽装したりできないようにする |
 
 ## 確かめたこと（2026-12-24）
 
-Linux の WebKitGTK 2.52.6 で、ビルドしたアプリを動かして確かめた。macOS と Windows の実機では、まだ確かめていない。
+Linux の WebKitGTK 2.52.6 で、ビルドしたアプリを動かして確かめた。
 
 - サンプルの文書が閲覧画面に出る。
 - 外部への `fetch`、インラインのスクリプト、外部の画像は、CSP で止まる。リンクを押しても画面は切り替わらない。
 - 試作で、mermaid 13 と CodeMirror 6 が、この CSP の下で違反なく表示できた。どちらも動的 `import()` で別ファイルに分かれる。
 - mermaid の `securityLevel: 'strict'` は、図の中の `%%{init}%%` と frontmatter の指定では緩まない。`<img onerror>` は文字として表示され、`javascript:` のリンクは消えた。
-- Windows 向けの `cargo check` が通る（`x86_64-pc-windows-gnu`）。GitHub Actions の MSVC でのビルドは、まだ動かしていない。
+- Windows 向けの `cargo check` が通る（`x86_64-pc-windows-gnu`）。GitHub Actions（MSVC）でのビルドも成功した。
+- Windows の実機で、Zip から起動してサンプルが表示されることを人が確かめた（2026-12-25）。SmartScreen の警告は出る。macOS の実機では、まだ確かめていない。
 
 ## 後のタスクへの申し送り
 
