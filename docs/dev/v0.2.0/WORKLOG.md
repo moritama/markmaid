@@ -38,3 +38,13 @@
   - opener の glob（`https://*` など）が `/`・`?`・`#` をまたいで当たることは、`glob` crate のソースで確かめていない。朝の目視確認（「リンクの見本」）で開けることを見る。
 - テストレビューへの対応: 採用 0 件・却下 1 件。
   - 却下: 「`href` の無い `a` で `preventDefault` を求めるのは overfit」。§3.2 は対象を「リンク（`a`・`area`）」と要素名で決めており、`href` の無い場合を除く根拠が仕様に無いため。テストは変えていない（理由は設計メモの「テストレビューへの対応」）。
+
+## T01 実装  (2026-12-25 05:40)
+- 変更ファイル: src/core/links.ts, src/ports/link-opener.ts, src/ui/links.ts, src/platform/tauri-link-opener.ts, src/core/markdown.ts, src/main.ts, src-tauri/capabilities/default.json, docs/design-notes.md
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T01.md` の実装方針に従い、`classifyLink` は第 2 引数なしで `new URL(href)` を呼び、`http:`・`https:`・`mailto:` だけを `external` にした。
+  - `attachLinkHandler` は `root` に `click` と `auxclick`（`button === 1` のみ）のリスナーを 1 回ずつ登録し、`link.getAttribute('href') ?? ''` で判定して必ず `preventDefault` するようにした。`opener.open` はその場で呼び、同期例外と Promise 拒否の両方を捕捉して `console.error` のみ出力するようにした。
+  - `renderMarkdown` に `FORBID_ATTR: ['style']` と `SANITIZE_NAMED_PROPS: true` を追加し、`capabilities/default.json` に `opener:allow-open-url`（`http://*`・`https://*`・`mailto:*`）を追加した。
+  - `docs/design-notes.md` の T01 申し送り行を済みの表現に更新した。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した。
+- 未解決: なし（`npm test`・`npm run build`・`cargo check` および目視確認はスクリプト・人の確認待ち）。

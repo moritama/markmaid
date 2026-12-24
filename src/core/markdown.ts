@@ -12,5 +12,7 @@ export function renderMarkdown(source: string): string {
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['style', 'form'],
+    FORBID_ATTR: ['style'],
+    SANITIZE_NAMED_PROPS: true,
   });
 }
