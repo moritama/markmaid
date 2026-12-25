@@ -207,3 +207,24 @@
   - `src-tauri/tauri.conf.json` に `bundle.fileAssociations`（`md`・`markdown`、`Editor`、`Alternate`）、`src-tauri/capabilities/default.json` に `fs:allow-stat` を追加した。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
 - 未解決: なし（`npm test`・`npm run build`・`cargo check --locked` および目視確認はスクリプト・人の確認待ち）
+
+## T08 設計  (2026-12-25 11:10)
+- 変更ファイル: docs/dev/v0.2.0/design/T08.md（新規）, tests/find-matches.test.ts（新規）, tests/finder.test.ts（新規）, tests/find-bar.test.ts（新規）, tests/preview-find.test.ts（新規）, tests/shortcuts-find.test.ts（新規）, tests/find-wiring.test.ts（新規）, tests/helpers/css-rules.ts（新規。`*.test.ts` ではない読み取りの関数）, docs/dev/v0.2.0/WORKLOG.md
+- 判断したこと:
+  - `isFindKey` は、同じファイルの `shortcutFor` と同じく、Shift・Alt・変換中を `false` にした。`Shortcut` 型と `shortcutFor` は変えない（Mod+F は `shortcutFor` で `null` のまま、をテストする）。
+  - `findMatches` は元の `text` を直接探す形を勧めた（`toLowerCase()` した文字の位置は `İ` でずれる）。語の前後の空白と、語の中の続く空白の扱いは仕様に無いのでテストしない。
+  - `createFinder` は、インラインの要素はまたぎ、ほかの要素と `<br>` で区切る形にした。テストは段落・見出し・セル・行・項目・中のリスト・`<br>`・引用で区切ること、`a`・`strong`・`em`・`code` をまたぐことを確かめる。文書に初めから書かれた `mark` の中の文字は探し、要素は残す。テストでは文書の mark に `data-doc` を付けて数えるときに見分ける（実装は見てはいけない）。
+  - `FindBar.refresh` は閉じているとき・語が空のときに何もしない、とした（§4.5「欄が開いていれば」と、閉じた後の描き直しで色が付かないため）。`main.ts` は `onRender: () => findBar.refresh()` でよい。
+  - 変換中（`isComposing` か `keyCode === 229`）は Enter と Esc の両方で何もしない。
+  - `onRender` は任意（`?`）で、`root.replaceChildren` の直後、画像と図を始める前に呼ぶ。続けて `update` したとき・前の文書の図が後から終わったときの順番も確かめる。
+  - 画面（`index.html`・`main.ts`・`style.css`）は、文字を読んで確かめられる部分だけをテストした。CSS は `.find-hit` と `.find-current` が違う変数の `background` で、変数が明るい画面と暗い画面の値を持つこと、`.find-bar` が `display` を決めるなら `[hidden]` で隠れることを見る。CSS の読み取りは `tests/helpers/css-rules.ts` に分け、合う CSS と合わない CSS の見本で判定そのものも確かめた。
+  - 既存のテストは変えていない。実装の前の実行で、新しい 6 ファイルは機能が無いために失敗する（まだ無いモジュール `../src/ui/find`・`../src/core/find`、`isFindKey is not a function`、`index.html`・`main.ts`・`style.css` のつなぎが無い）。今の状態でも成り立つ確かめ（Mod+F は `shortcutFor` で `null`、文書の id が `#find-bar` にならない、CSS の判定そのもの）だけが通る。既存の 21 ファイルはすべて通る。
+  - `npx tsc --noEmit` の誤りは、まだ無いモジュール・`isFindKey`・`onRender` だけ。見本のモジュールを置いた型検査（`.agy-out/` の別の tsconfig）でも、残るのは `isFindKey` と `onRender` だけであることを確かめた（まだ無いモジュールの陰に、テストの型の誤りが隠れていない）。
+  - 設計の確かめとして、`.agy-out/` に見本の実装を置き、このタスクのテストと既存の preview・links・shortcuts・workspace のテスト、総合チェックの `T03`・`T08`（計 302 件）を実行した。通らないのは、見本では作っていない画面のつなぎ（`find-wiring` の 4 件と T08-8）だけ。見本で `u` フラグの `\-` が SyntaxError になる誤りが見つかり、設計メモの注意に書いた。
+- 外部の事実:
+  - `scrollIntoView` の `block: 'center'`、`keydown` の `isComposing` と `keyCode` 229、`hidden` の属性と作者の `display`、`Text.splitText`、`Node.normalize`、`u` フラグの逃がし — MDN（2026-12-25）。`u` フラグの `\-` は実行して確かめた。
+  - jsdom 31.3.0 に `scrollIntoView` が無いこと、`KeyboardEvent` の `keyCode` を初期値で決められること、`'İ'.toLowerCase()` の長さ — 実行した結果（2026-12-25）
+  - 未確認: Windows の WebView2 が Ctrl+F で自分の検索を出すこと（§4.5 の記述のまま。目視確認で見る）
+- 未解決:
+  - 見本の実装を壊してテストが落ちることを確かめる手順（`.agy-out/t08/mutate.mjs`）は、`node` でスクリプトを実行する許可が無く、実行していない。各テストが、どの仕様のどの壊し方で落ちるかは、設計メモの「テスト一覧」で対応を確かめた。
+  - ちょうど 1,000 件のときも `1000+` と出るか（`total` が 1,000 で止まるので、1,000 件と 1,001 件以上を見分けられない）は、`total` が 1,000 なら `+` を付ける形を勧めたが、テストはしていない。
