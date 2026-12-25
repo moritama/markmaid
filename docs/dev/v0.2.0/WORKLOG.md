@@ -244,3 +244,26 @@
   - `index.html`・`src/ui/style.css`・`src/main.ts` を更新し、`.find-bar[hidden] { display: none; }`、ライト／ダーク両対応の色変数（`light-dark()`）、閲覧モード限定の `Mod+F` 開閉、編集モード切り替え時の `findBar.close()` を実装した。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
 - 未解決: なし（`npm test`・`npm run build` および目視確認はスクリプト・人の確認待ち）
+
+## T07 設計  (2026-12-25 12:47)
+- 変更ファイル: docs/dev/v0.2.0/design/T07.md（新規）, tests/check-bundle.test.ts（新規）, tests/large-md.test.ts（新規）, tests/release.test.ts（新規）, tests/readme.test.ts（新規）, docs/dev/v0.2.0/WORKLOG.md
+- 判断したこと:
+  - 前回の途中の変更は作業ツリーに無かった（`git status` は、キットの `check-result.json` が未追跡なだけ）。設計は最初から行った。
+  - `checkBundle` のテストの見本は、`node_modules` の本物の CodeMirror（`codemirror` と `@codemirror/*` の `dist/index.js`）と mermaid（`mermaid.min.js`）から作り、目印を決めない。合格の見本の入口には、今の入口の JS と同じく `div.mermaid`・`mermaid-error` の語と、Vite の `` import(`…`) ``・`__vite__mapDeps` の形を入れた（「mermaid」という語で判定すると落ちる）。
+  - 静的な import の形（8 種）・`import()` の形（4 種）・modulepreload・2 つ目の script・2 段先・同じファイルの重なりを分けて確かめる。大きさは 307,200／307,201 バイトの境界を、1 つのファイル・2 つのファイルの合計・3 バイトの文字（バイト数で数えること）で確かめる。式は設計メモ「大きさの境界」。
+  - 調べられないとき（index.html・入口・指す先のファイルが無い）は合格にしない、と解釈した（安全側）。`problems` に出すか例外のどちらでもよい。
+  - コマンドは `node scripts/check-bundle.mjs [dist]`（省略で `dist`）とした。総合チェックは `node -e` から import して `checkBundle` を呼ぶので、`process.argv[1]` での判定では import しただけで検査が走る。`import.meta.main`（Node 22.18.0 から。`engines` は 22.22.2 以上）を使う方針にし、同じ呼び方のテストを書いた。
+  - 「今のビルドで合格する」は、`dist/index.html` があるときだけ確かめる（CI は `npm test` が `npm run build` より先で `dist/` が無い）。
+  - `make-large-md.mjs` の「約 1 MB」は 900,000 < バイト数 < 1,300,000 とした。種類は `marked` の `lexer` のトークンで確かめる。場所を指定しないと終了コードが 0 でない、とした。
+  - 版のテストは、版を書かずに 5 か所がそろうこと・土台の 0.1.0 より新しいこと・`package-lock.json` の依存の一覧が変わらないことを見る。`build` は `tsc --noEmit && vite build && node scripts/check-bundle.mjs` の文字どおり。2 つのスクリプトが `node:` と依存だけを import すること（`scripts/dev/` はコミットされない）も確かめる。
+  - README は言い回しを決めず、キーの表（`Cmd+キー` と `Ctrl+キー`）・OS の画面の文字・残す節の文を見る。「測っていない数字を書かない」はテストできないので、差分のレビューで見る。
+  - 既存のテストは変えていない。実装の前の実行で、新しい 4 ファイルは機能が無いために失敗する（`scripts/check-bundle.mjs`・`scripts/make-large-md.mjs` が無い、版が 0.1.0、`build` に検査が無い、README が古い）。今の状態でも成り立つ確かめ（版がそろう、tauri.conf.json、ほかの scripts、ワークフロー、配布物の開き方）だけが通る。既存の 27 ファイルはすべて通る。`npx tsc --noEmit` は誤り 0（`.mjs` は `await import(pathToFileURL(…).href)` で読むので、まだ無くても型の誤りにならない）。
+  - 設計の確かめとして、`.agy-out/t07/` に見本の 2 つのスクリプトと README を置き、テストの写し（パスだけ変えたもの）を実行した: check-bundle・large-md・readme の 58 件すべて通る（今の `dist/` での確かめも含む）。release は、見本で変えていない版と `build` の 2 件だけが落ちる。見本を `process.argv[1]` の判定に変えると「import しただけでは…」の 1 件だけが、大きさを文字の数で数えると「バイト数で数える」の 1 件だけが落ちることも確かめた。
+- 外部の事実:
+  - `import.meta.main` — Node.js v22 の文書 esm.html（Added in v22.18.0）と `@types/node` の `@since v22.18.0`（2026-12-25）。`node -e` から import したときの動きは実行して確かめた。
+  - macOS の「情報を見る」→「このアプリケーションで開く」→「すべてを変更」— Apple のサポート mh35597（2026-12-25）。Windows の「設定」→「アプリ」→「既定のアプリ」— Microsoft のサポート「Windows で既定のアプリを変更する」（2026-12-25）。
+  - Vite 8 の出力の形と、目印（`cm-gutterElement`・`aria-roledescription`）がどこにあるか — 今の `dist/` と `node_modules` を読んだ結果（2026-12-25）。
+  - 未確認: Windows の右クリックの「プログラムから開く」の流れの画面の文字（Microsoft のページに無い）。README に書かない方針にした。
+- 未解決:
+  - `.mjs` の中身は型検査されない（tsconfig の対象外）。テストは動きだけを見る。
+  - 「2 回目の起動から 1 秒以内」「1 MB の文書で固まったままにならない」は目視確認（設計メモ「目視確認」）。
