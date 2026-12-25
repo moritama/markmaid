@@ -172,3 +172,23 @@
   - `src-tauri/src/main.rs` ではドロップ時に `paths::is_openable_file` が真のファイルのみ `allow_file` し、macOS 用メニューでは `#[cfg(target_os = "macos")]` 付きで終了項目を `window.close()` 経由の `request_quit` に置き換えた。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
 - 未解決: なし（`npm test`・`npm run build`・`cargo check --locked` および目視確認はスクリプト・人の確認待ち）
+
+## T06 設計  (2026-12-25 10:50)
+- 変更ファイル: docs/dev/v0.2.0/design/T06.md（新規）, tests/external-changes.test.ts（新規）, tests/images.test.ts（新規）, tests/preview-images.test.ts（新規）, tests/paths-rust.test.ts（新規）, tests/launch-config.test.ts（新規）, docs/dev/v0.2.0/WORKLOG.md
+- 判断したこと:
+  - 外での変更は `createSession` の中で「開いた・保存した時点の印」と「断った変更の印」を覚える形を勧めた。印は開くときは読む前、保存のときは書いた後に取る。`checkExternalChange` は T05 の直列のキューに入れ、`save` の最初でも同じ確かめをする（読み直したら `false`、断ったら上書き）。
+  - 仕様に無い場合を、AGENTS.md の「内容を失わない」「失敗したら知らせて今の内容を残す」から決めた: `stamp` の失敗は `null` と同じ（何もしない。開く・保存は T05 と同じにできる）。読み直しで読めない・UTF-8 でないときは知らせて今の内容を残し、同じ変更では 2 回目から知らせない。閲覧モードで黙って読み直すかは、印と読み込みを待った後の状態で決める（その間に編集が始まったら黙って置き換えない）。
+  - `localImagePath` の `\`・`:`・`..` は、`%XX` を戻す前と後の両方で確かめる。`img/../a.png` も、§5.5 の「`..` を含む」のとおり `null`。
+  - プレビューは `<template>` の中で `src`・`srcset` を外してから画面に入れる形を勧めた。テストは、jsdom が画像を読み込まないので、`MutationObserver` で「読み込みが始まる `src`・`srcset` を持つ `img` が画面に入ったことが無い」を確かめる。`loadImage` が無いとき（前のタスクの形）は、同じフォルダの画像も代わりの文字にする（H8 の安全側）。
+  - `resolve_image` の動き（フォルダの外を指す symlink など）は、`tests/paths-rust.test.ts` が `paths.rs` を一時フォルダで `rustc` により単独にコンパイルして確かめる。`rustc` が無い環境と Windows では飛ばす。
+  - 起動の引数と macOS の `Opened` は、Rust で許可して貯め（`PendingFiles`）、画面は `listen` の後に `take_opened_files` で取りに行く形にした（画面の準備の前に届いた分を落とさない）。画像は `read_image`（`async`、`is_allowed` と `resolve_image` で確かめ、20 MB = 20,971,520 バイトまで）が `ipc::Response` で返し、画面で data: の URL にする（CSP を変えない）。
+  - 設定・Rust・画面のつなぎのうち文字で確かめられる部分（`fileAssociations` の `md`・`markdown`／`Editor`／`Alternate`、`fs:allow-stat`、`resolve_image` の形、`is_allowed`・`Opened`・`env::args` の使用、`watch` の不使用、`main.ts` のつなぎ）を `tests/launch-config.test.ts` で確かめる。
+  - 既存のテストは変えていない。実装の前の実行で、新しい 5 ファイルは機能が無いために失敗する（`checkExternalChange is not a function`・まだ無いモジュール・`resolve_image` が無くてコンパイルできない・設定が無い）。今の状態でも成り立つ確かめ（`watch` を使わない、CSP、`stamp` の失敗でも開ける等）だけが通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール（`../src/ports/external-changes`・`../src/core/images`）と `checkExternalChange` だけ。
+  - 設計の確かめとして、`.agy-out/` に見本の実装を置き、このタスクのテストと既存の preview・session・workspace のテスト、総合チェックの `T03`・`T05`・`T06`（計 281 件）が通ることを確かめた。壊した見本（画面に入れてから `src` を外す／断った印を覚えない／保存の後に印を取らない／読んでいる間の編集を見ない／symlink の先を確かめない）で、このタスクのテストがそれぞれ 15・3・2・2・2 件落ちることを確かめた。
+- 外部の事実:
+  - `@tauri-apps/plugin-fs` 2.8.0 の `stat`・`FileInfo`、`@tauri-apps/plugin-dialog` 2.9.0 の `message` の `buttons: { ok, cancel }` と戻り値、`@tauri-apps/api` 2.13.0 の `invoke`・`listen`、`@tauri-apps/cli` 2.13.1 の `fileAssociations` の形 — `node_modules/` の型定義とスキーマ（2026-12-25）
+  - `tauri` 2.13.1 の `RunEvent::Opened`・`Builder::build`/`App::run`・`Emitter`・`ipc::Response`・`fs::Scope::is_allowed`/`allow_file`、`tauri-plugin-fs` 2.8.0 の `FsExt`・`fs:allow-stat`、`tauri-plugin-dialog` 2.9.0 がダイアログで選ばれたファイルを fs の範囲に許可すること、`url` 2.5.9 の `to_file_path` — `Cargo.lock` の版のソース（2026-12-25）
+  - 未確認: Raw の応答が JS に `ArrayBuffer` で届くこと（3 つの形を受ける形にした）、`canonicalize` の Windows の形、WebView の `focus`・`visibilityState` の届き方、`CFBundleTypeExtensions` だけで「このアプリケーションで開く」に出ること（目視確認で見る）
+- 未解決:
+  - macOS の「このアプリケーションで開く」に出なければ、`fileAssociations` に `contentTypes: ["net.daringfireball.markdown"]` を足すかを人が判断する（指示書は `md`・`markdown`・`Editor`・`Alternate` だけを指定）。
+  - 文書は同じでも画像のファイルだけが外で変わったときは、画像を覚えている（キャッシュ）ので、別の文書を開くか読み直すまで古い画像のまま。指示書の対象（外で変わった文書）の外なので、このタスクでは扱わない。
