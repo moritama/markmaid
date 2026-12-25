@@ -136,3 +136,26 @@
   - `index.html`・`src/ui/style.css`・`src/main.ts` を更新し、ツールバー（`#toggle-mode`、`.status`）と左右 2 ペイン（`#editor[hidden]` と `.preview-pane`）を追加し、`main.ts` から `import('./ui/editor')` による遅延読み込みと窓全体の `keydown`（`capture: true`、`isComposing || keyCode === 229` 判定）を接続した。
   - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
 - 未解決: なし（`npm test`・`npm run build` および画面の目視確認はスクリプト・人の確認待ち）
+
+## T05 設計  (2026-12-25 10:25)
+- 変更ファイル: docs/dev/v0.2.0/design/T05.md, tests/session.test.ts, tests/app-shell.test.ts
+- 判断したこと:
+  - 前回の途中の変更は作業ツリーに無かった（未追跡の `docs/dev/v0.2.0/check-result.json` はスクリプトのものなので触っていない）。設計は最初から行った。
+  - 対象外の拡張子は、未保存の変更があっても確かめずに知らせる（拡張子の判定を確かめより先にする）。開けないファイルのために保存を聞かないため。§5.2 の書き順にも合う。
+  - `confirmUnsaved` に渡すのはファイル名（フォルダを除く。`/` と `\` の両方で区切る）。新規なら `null`。
+  - 保存の失敗の理由は、`Error` でも文字列でも文に入れる（Tauri の `invoke` の reject の形が未確認のため、両方を確かめる）。
+  - 開く・保存・閉じるの確かめは 1 つずつ順に行う形を勧め、保存を続けて 2 回・開くを続けて 2 回を、終わる順番を入れ替えて確かめる（AGENTS.md の非同期の規約）。テストは、直列にした実装も、古い方を捨てる実装も通る形にした。
+  - 「保存しない」を選んだ後に読めなかったときも、未保存の変更を持った今の文書を残す（内容を失わない）。
+  - 窓の部品は `src/ports/app-window.ts`（`setTitle`・`onDrop`・`guardClose`）と `src/platform/tauri-window.ts` に分ける形を勧めた。`main.ts` は、編集のたびにエディタを差し替えず、開く操作で別の文書になったときだけ `workspace.setText` する。
+  - macOS のメニューは、tauri の `Menu::default` と同じ項目で、終了だけを `MenuItem`（`CmdOrCtrl+Q`）にして、押されたら main の窓の `close()`（`CloseRequested` を通る）を呼ぶ形にした。`#[cfg(target_os = "macos")]` を付ける。
+  - Rust・画面のうち、文字を読んで確かめられる部分（権限の 3 つ、`scopeDroppedPaths: false`、`paths.rs` の形と標準ライブラリだけ、`mod paths`・`is_openable_file`・`allow_file` の使用と `allow_directory` の不使用、`#open`、`sample.md` を参照しない）を `tests/app-shell.test.ts` で確かめる。`is_openable_file` の動きは総合チェック R05 に任せる。
+  - 既存のテストは変えていない。実装の前の実行で、`tests/session.test.ts` はまだ無いモジュールのために失敗し、`tests/app-shell.test.ts` は 6 件中 5 件が機能が無いために失敗する。既存の 14 ファイルは通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール 2 件（`../src/core/session`・`../src/ports/prompts`）だけ。
+  - 設計の確かめとして、`.agy-out/` に見本の実装を置き、`tests/session.test.ts` と総合チェックの `T05.check.ts`（計 81 件）が通ること、`tests/` を含む型検査が通ること、壊した見本（直列にしない／保存の失敗でも進む・文字列の理由を出さない）でそれぞれ 2 件・7 件が落ちることを確かめた。
+- 外部の事実:
+  - `@tauri-apps/plugin-dialog` 2.9.0 の `message` と `buttons`・戻り値、`@tauri-apps/api` 2.13.0 の `getCurrentWindow`・`setTitle`・`destroy`・`onCloseRequested`（中で `preventDefault` が無ければ `destroy`）・`onDragDropEvent`・`DragDropEvent` — `node_modules/` の型定義とソース（2026-12-25）
+  - `tauri` 2.13.1 の `CloseRequested` の扱い・`close()` と `destroy()`・最後の窓で終わること・ドロップのイベントの順番・`WindowEvent`/`DragDropEvent` の再 export・メニューの API と `Menu::default` の項目、`tauri-plugin-fs` 2.8.0 の `FsExt`・`scope_dropped_paths`、`tauri::fs::Scope::allow_file` — https://github.com/tauri-apps/tauri （tag `tauri-v2.13.1`）、https://github.com/tauri-apps/plugins-workspace （tag `fs-v2.8.0`）のソース（2026-12-25）
+- 未解決:
+  - macOS の Dock の「終了」・ログアウト・再起動では、確かめを通らずに終わる見込み（`tao` が `applicationShouldTerminate` を扱わない。§7.1）。指示書の対象（閉じるボタン・Cmd+Q・メニューの「終了」）の外なので、このタスクでは扱わない。
+  - `MenuId` と `&str` の比較の書き方（`event.id() == …`）は未確認。`cargo check` で落ちたら `.0` で比べる（設計メモに書いた）。
+  - ドロップで、Rust の `allow_file` が JS の読み込みより先に済むことは、ソースからの推論（同じメインスレッドの呼び出しの中で済む）。間に合わなければ読み込みの失敗として知らせ、今の文書が残る（安全側）。目視確認（2）で確かめる。
+  - 開く操作の読み込みの最中（確かめの後）に編集されると、読み終わった文書で置き換わる。ダイアログとドロップの読み込みは短いので、このタスクでは扱わない。
