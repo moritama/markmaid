@@ -159,3 +159,16 @@
   - `MenuId` と `&str` の比較の書き方（`event.id() == …`）は未確認。`cargo check` で落ちたら `.0` で比べる（設計メモに書いた）。
   - ドロップで、Rust の `allow_file` が JS の読み込みより先に済むことは、ソースからの推論（同じメインスレッドの呼び出しの中で済む）。間に合わなければ読み込みの失敗として知らせ、今の文書が残る（安全側）。目視確認（2）で確かめる。
   - 開く操作の読み込みの最中（確かめの後）に編集されると、読み終わった文書で置き換わる。ダイアログとドロップの読み込みは短いので、このタスクでは扱わない。
+
+## T05 実装  (2026-12-25 10:33)
+- 変更ファイル: src/ports/prompts.ts, src/ports/app-window.ts, src/core/session.ts, src/platform/tauri-prompts.ts, src/platform/tauri-window.ts, src/main.ts, index.html, src-tauri/capabilities/default.json, src-tauri/src/paths.rs, src-tauri/src/main.rs, docs/design-notes.md
+- 削除依頼: src/sample.md（`.agy-out/result.json` の `delete` に指定）
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T05.md` の実装方針に従い、`src/ports/prompts.ts`・`src/ports/app-window.ts`・`src/core/session.ts`・`src/platform/tauri-prompts.ts`・`src/platform/tauri-window.ts`・`src-tauri/src/paths.rs` を作成した。
+  - `createSession` では `serial` キューで `openWithDialog`・`openPath`・`openDropped`・`save`・`confirmClose` を直列化し、内部補助（`doOpen`・`doSave`・`canLeave`）は直列化せず再入によるデッドロックを防いだ。
+  - `doOpen` は拡張子判定（`.md`・`.markdown`・`.txt`、大小文字不問）を未保存確認より先に行い、対象外なら読まず・確かめずに `notify` で知らせるようにした。`doSave` は書き込み開始前に取得した `text` を `savedFile` に渡し、書き込み中の編集が未保存として残るようにした。
+  - `openDropped` は先頭の対象ファイル 1 件のみを開き、対象外または開かなかった残余ファイルがあればファイル名を含めて `notify` で知らせるようにした。
+  - `src/main.ts` は `src/sample.md` の読み込みを廃止して空の新規文書から開始し、編集のたびに `workspace.setText` を呼ばず開く操作で文書が切り替わったときのみ差し替えるようにした。
+  - `src-tauri/src/main.rs` ではドロップ時に `paths::is_openable_file` が真のファイルのみ `allow_file` し、macOS 用メニューでは `#[cfg(target_os = "macos")]` 付きで終了項目を `window.close()` 経由の `request_quit` に置き換えた。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
+- 未解決: なし（`npm test`・`npm run build`・`cargo check --locked` および目視確認はスクリプト・人の確認待ち）
