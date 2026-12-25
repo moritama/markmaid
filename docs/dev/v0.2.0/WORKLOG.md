@@ -272,3 +272,13 @@
   - 指摘 2（引数なしの実行のテストが無い）: 今いるフォルダの `dist/` を調べる 4 件を足した。
   - 指摘 3（README の検索の両モードの確かめが緩い）: 同じ行に検索と閲覧・編集があることを求めるように直した。
   - 詳細は設計メモ「テストレビューへの対応」。`npx tsc --noEmit` は誤り 0。見本の実装でテストの写しが通ることを確かめた。
+
+## T07 実装  (2026-12-25 12:57)
+- 変更ファイル: scripts/check-bundle.mjs（新規）, scripts/make-large-md.mjs（新規）, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock, README.md
+- 判断したこと:
+  - `scripts/check-bundle.mjs` は `node:fs` と `node:path` のみを使い、`index.html` の `<script src>` と `<link rel="modulepreload" href>` を入口として静的な `import` / `export … from` を再帰的にたどり、ファイルごとの `Buffer` バイト数の合計が 307,200 バイト以下であること、および CodeMirror（`cm-gutterElement`）と mermaid（`aria-roledescription`）が含まれないことを検査する実装にした。CLI 判定は `import.meta.main` とし、引数省略時は `process.cwd()` の `dist` を調べる。
+  - `scripts/make-large-md.mjs` は `node:fs` と `node:path` のみを使い、出力先引数が無い場合は終了コード 1 で終了し、引数がある場合は見出し・段落・表・コードブロックの節を繰り返して約 1 MB（1,048,576 バイト以上）の UTF-8（LF・BOM なし）ファイルを生成する実装にした。
+  - `package.json`・`package-lock.json`（2 か所）・`src-tauri/Cargo.toml`・`src-tauri/Cargo.lock`（`markmaid` パッケージ）の版を `0.2.0` に揃え、`package.json` の `scripts.build` を `tsc --noEmit && vite build && node scripts/check-bundle.mjs` に更新した。依存関係や他スクリプト、ワークフローは変更していない。
+  - `README.md` は、土台時のサンプル表示の説明を削除し、使い方（開く・保存・切り替え・検索・ドラッグ＆ドロップ、macOS/Windows のキー表）、できること・できないこと（Web の画像非対応、UTF-8 限定）、`.md` の既定アプリ設定（macOS・Windows）、開発コマンド表を更新した。「配布物の開き方」はそのまま残し、未計測の数値は記載していない。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。また `node --check` による両スクリプトの構文確認、および既存 `dist/` に対する `node scripts/check-bundle.mjs` 実行（134,785 バイト・問題 0 件）と `node -e` からの import 呼び出しを確認した。
+- 未解決: なし（`npm test`・`npm run build`・`cargo check` および目視確認はスクリプト・人の確認待ち）
