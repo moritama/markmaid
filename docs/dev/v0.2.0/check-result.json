@@ -1,6 +1,6 @@
 {
   "version": "0.2.0",
-  "commit": "8e6a3fe",
+  "commit": "1ebaace",
   "options": [],
   "results": [
     {
@@ -8,12 +8,6 @@
       "title": "起点の子孫で、ブランチが正しい",
       "status": "PASS",
       "detail": ""
-    },
-    {
-      "id": "C01b",
-      "title": "未コミットの変更が無い",
-      "status": "WARN",
-      "detail": "1 件（ほかの項目は途中の変更を見ている可能性があります）: ?? docs/dev/v0.2.0/COMPLETION_REPORT.md"
     },
     {
       "id": "C02",
