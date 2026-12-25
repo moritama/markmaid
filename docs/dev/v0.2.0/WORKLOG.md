@@ -233,3 +233,14 @@
   - 採用: `main.ts` は `getElementById('find-bar')` で取り出してもよい、にした（§2「中の書き方は任せる」）
   - 採用: `.find-bar` の CSS は親のセレクタ付き（`.panes .find-bar` など）でもよい、にした（同上）。規則の強さと順番は見ないので、設計メモに注意と目視確認を足した
   - 直した後、`find-wiring` の判定のテストは通り、`finder` は見本の実装で 39 件すべて通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール・`isFindKey`・`onRender`（と、まだ無いモジュールの関数の引数が any になる 1 件）だけ
+
+## T08 実装  (2026-12-25 11:25)
+- 変更ファイル: src/core/find.ts, src/ui/find.ts, src/core/shortcuts.ts, src/ui/preview.ts, src/ui/style.css, src/main.ts, index.html
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T08.md` の実装方針に従い、`src/core/find.ts`（`findMatches`）・`src/ui/find.ts`（`createFinder`・`createFindBar`）を新規作成し、`src/core/shortcuts.ts`（`isFindKey`）・`src/ui/preview.ts`（`PreviewDeps.onRender`）を拡張した。`Shortcut` 型と `shortcutFor` は変更せず、`onRender` は任意（`?`）として既存テストの互換性を保った。
+  - `findMatches` は `u` フラグでの構文エラーを防ぐため `-` を除く正規表現メタ文字をエスケープし、元の `text` に対して `matchAll` を実行して正確な位置を返すようにした。
+  - `createFinder` はインライン要素のみを連結し、ブロック区切り・`<br>`・`.mermaid`・`svg` でセグメントを分割した。追加した `<mark class="find-hit">` を `Set` で管理して `clear` や次の `search` 時にのみ除去し、`normalize()` で元のテキスト構造を復元することで、文書元来の `<mark>` を破壊しないようにした。`scrollIntoView` は `?.({ block: 'center' })` で安全に呼び、`refresh` 時は呼ばないようにした。
+  - `createFindBar` は `isComposing || keyCode === 229` の変換中キー操作で Enter・Esc が発火しないよう制御し、件数は `textContent` で設定した。閉じた状態の `refresh()` は何もしないようにした。
+  - `index.html`・`src/ui/style.css`・`src/main.ts` を更新し、`.find-bar[hidden] { display: none; }`、ライト／ダーク両対応の色変数（`light-dark()`）、閲覧モード限定の `Mod+F` 開閉、編集モード切り替え時の `findBar.close()` を実装した。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
+- 未解決: なし（`npm test`・`npm run build` および目視確認はスクリプト・人の確認待ち）

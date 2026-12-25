@@ -32,3 +32,13 @@ export function shortcutFor(e: KeyInput, isMac: boolean): Shortcut | null {
       return null;
   }
 }
+
+/**
+ * キー入力が閲覧モードの検索ショートカット（Mod+F）に一致するかを判定する。
+ * 修飾キー（Shift / Alt）の併用や IME 変換中は false を返す。
+ */
+export function isFindKey(e: KeyInput, isMac: boolean): boolean {
+  if (e.isComposing || e.shiftKey || e.altKey) return false;
+  const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return mod && e.key.toLowerCase() === 'f';
+}

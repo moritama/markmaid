@@ -1,5 +1,5 @@
 import { createSession, windowTitle } from './core/session';
-import { shortcutFor } from './core/shortcuts';
+import { isFindKey, shortcutFor } from './core/shortcuts';
 import type { DocumentState } from './core/state';
 import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
@@ -8,11 +8,13 @@ import { onOpenFiles } from './platform/tauri-launch';
 import { tauriLinkOpener } from './platform/tauri-link-opener';
 import { tauriPrompts } from './platform/tauri-prompts';
 import { createTauriWindow } from './platform/tauri-window';
+import { createFindBar, createFinder } from './ui/find';
 import { attachLinkHandler } from './ui/links';
 import { createPreview } from './ui/preview';
 import { createWorkspace } from './ui/workspace';
 
 const root = document.querySelector<HTMLElement>('#preview')!;
+const findBarEl = document.querySelector<HTMLElement>('#find-bar')!;
 const editorPane = document.querySelector<HTMLElement>('#editor')!;
 const toggleButton = document.querySelector<HTMLButtonElement>('#toggle-mode')!;
 const openButton = document.querySelector<HTMLButtonElement>('#open')!;
@@ -21,11 +23,13 @@ const status = document.querySelector<HTMLElement>('.status')!;
 const isMac = /Mac/.test(navigator.platform);
 const appWindow = createTauriWindow();
 
+const findBar = createFindBar(findBarEl, createFinder(root));
 attachLinkHandler(root, tauriLinkOpener);
 const images = createTauriImageLoader(() => session.state().path);
 const preview = createPreview(root, {
   loadMermaid: async () => (await import('mermaid')).default,
   loadImage: (p) => images.load(p),
+  onRender: () => findBar.refresh(),
 });
 
 /** エディタとプレビューに出している文字。編集で来た文字は、エディタへ戻さない。 */
@@ -74,6 +78,7 @@ async function runOpen(open: () => Promise<void>): Promise<void> {
 async function toggleMode(): Promise<void> {
   session.toggleMode();
   const next = session.state().mode;
+  if (next === 'edit') findBar.close();
   status.textContent = '';
   try {
     await workspace.setMode(next);
@@ -89,17 +94,22 @@ async function toggleMode(): Promise<void> {
 window.addEventListener(
   'keydown',
   (e) => {
-    const shortcut = shortcutFor(
-      {
-        key: e.key,
-        metaKey: e.metaKey,
-        ctrlKey: e.ctrlKey,
-        shiftKey: e.shiftKey,
-        altKey: e.altKey,
-        isComposing: e.isComposing || e.keyCode === 229,
-      },
-      isMac,
-    );
+    const input = {
+      key: e.key,
+      metaKey: e.metaKey,
+      ctrlKey: e.ctrlKey,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      isComposing: e.isComposing || e.keyCode === 229,
+    };
+    if (isFindKey(input, isMac)) {
+      if (session.state().mode === 'view') {
+        e.preventDefault();
+        findBar.open();
+      }
+      return;
+    }
+    const shortcut = shortcutFor(input, isMac);
     if (shortcut === null) return;
     e.preventDefault();
     if (shortcut === 'toggle-mode') void toggleMode();

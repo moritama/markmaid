@@ -14,6 +14,7 @@ export interface MermaidApi {
 export interface PreviewDeps {
   loadMermaid(): Promise<MermaidApi>;
   loadImage?(relativePath: string): Promise<string | null>;
+  onRender?(): void;
 }
 
 /** プレビュー画面の更新インターフェース。 */
@@ -114,6 +115,7 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
       }
 
       root.replaceChildren(tpl.content);
+      deps.onRender?.();
 
       const loadImages = async (): Promise<void> => {
         if (pendingImages.length === 0 || !deps.loadImage) return;
