@@ -370,6 +370,61 @@ describe('保存の前の確かめ（§5.4「save の前にも同じ確かめ」
     expect(s.external.confirmReload).not.toHaveBeenCalled();
     expect(dec(s.disk.get('/docs/a.md'))).toBe('mine');
   });
+
+  // テストレビューの指摘 1: 「読み直す」と答えたのに読めなかったとき、黙って上書きすると外の変更が消える。
+  // 読み直しを試みて失敗したら保存しない（false）。外の内容も自分の内容も残す。
+  it.each([
+    ['読めない', 'read'],
+    ['UTF-8 でない', 'utf8'],
+  ] as const)('読み直すと答えて%sときは、上書きせずに false。知らせて、自分の内容が残る', async (_name, kind) => {
+    const s = setup({ '/docs/a.md': 'A' });
+    await s.session.openPath('/docs/a.md');
+    s.session.toggleMode();
+    s.session.edit('mine');
+    s.touch('/docs/a.md', 'theirs');
+    if (kind === 'read') s.ctl.readError = new Error('読めません');
+    else s.disk.set('/docs/a.md', new Uint8Array([0x82, 0xa0, 0x82, 0xa2])); // Shift_JIS の「あい」
+    const before = s.disk.get('/docs/a.md');
+    s.ctl.reload = true;
+    expect(await s.session.save()).toBe(false);
+    expect(s.external.confirmReload).toHaveBeenCalledTimes(1);
+    expect(s.files.write).not.toHaveBeenCalled();
+    expect(s.disk.get('/docs/a.md')).toBe(before);
+    expect(s.prompts.notify).toHaveBeenCalledTimes(1);
+    expect(s.session.state()).toMatchObject({ path: '/docs/a.md', text: 'mine', mode: 'edit' });
+    expect(isDirty(s.session.state())).toBe(true);
+  });
+
+  it('読み直しに失敗した後にもう一度保存すると、黙って上書きせずにまた聞く。断れば上書きする', async () => {
+    const s = setup({ '/docs/a.md': 'A' });
+    await s.session.openPath('/docs/a.md');
+    s.session.toggleMode();
+    s.session.edit('mine');
+    s.touch('/docs/a.md', 'theirs');
+    s.ctl.readError = new Error('読めません');
+    s.ctl.reload = true;
+    expect(await s.session.save()).toBe(false);
+    expect(s.files.write).not.toHaveBeenCalled();
+    s.ctl.readError = null;
+    s.ctl.reload = false;
+    expect(await s.session.save()).toBe(true);
+    expect(s.external.confirmReload).toHaveBeenCalledTimes(2);
+    expect(dec(s.disk.get('/docs/a.md'))).toBe('mine');
+  });
+
+  it('checkExternalChange で読み直しに失敗した変更でも、保存のときは黙って上書きせずに聞く', async () => {
+    const s = setup({ '/docs/a.md': 'A' });
+    await s.session.openPath('/docs/a.md');
+    s.touch('/docs/a.md', 'theirs');
+    s.ctl.readError = new Error('読めません');
+    await s.session.checkExternalChange(); // 閲覧モードなので黙って読み直そうとして、失敗する
+    expect(s.prompts.notify).toHaveBeenCalledTimes(1);
+    s.ctl.readError = null;
+    s.session.edit('mine');
+    expect(await s.session.save()).toBe(true); // 断る（ctl.reload は false）
+    expect(s.external.confirmReload).toHaveBeenCalledTimes(1);
+    expect(dec(s.disk.get('/docs/a.md'))).toBe('mine');
+  });
 });
 
 describe('ファイルが無くなったとき（§5.4）', () => {
