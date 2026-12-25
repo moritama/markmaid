@@ -44,9 +44,9 @@ describe('README: 使い方（開く・保存・切り替え・検索・ドラ�
   });
 
   it('検索のキーは、閲覧モードと編集モードの両方で使えると書いてある', () => {
-    const t = readme();
-    expect(t).toMatch(/閲覧/);
-    expect(t).toMatch(/編集/);
+    // 同じ行に「検索」（または Cmd+F・Ctrl+F）と「閲覧」「編集」がある（テストレビューの指摘 3）
+    const ok = lines().some((l) => (/検索/.test(l) || mac('F').test(l) || win('F').test(l)) && /閲覧/.test(l) && /編集/.test(l));
+    expect(ok, '検索の行に、閲覧モードと編集モードの両方で使えることが書かれていない').toBe(true);
     const rows = tableRows().filter((r) => win('F').test(r) || mac('F').test(r));
     expect(rows.join('\n')).toMatch(/検索/);
   });

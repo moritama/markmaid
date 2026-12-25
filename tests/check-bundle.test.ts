@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -358,6 +358,45 @@ describe('node scripts/check-bundle.mjs <dist>: だめなら終了コード 1（
 
   it('index.html が無ければ終了コード 1', () => {
     expect(run(makeDist(null)).status).toBe(1);
+  });
+
+  // npm run build の最後と同じく、引数なしで実行したときは、今いるフォルダの dist/ を調べる（テストレビューの指摘 2）
+  /** 一時フォルダの下に「プロジェクトのフォルダ/dist/」を作り、そのプロジェクトのフォルダを返す */
+  const makeProject = (html: string | null, files: Record<string, string> = {}): string => {
+    const project = path.join(work, `project-${++count}`);
+    mkdirSync(project, { recursive: true });
+    renameSync(makeDist(html, files), path.join(project, 'dist'));
+    return project;
+  };
+  const runHere = (cwd: string) => spawnSync(process.execPath, [script], { cwd, encoding: 'utf-8' });
+
+  it('引数なしで、今いるフォルダの dist/ が合格なら終了コード 0', () => {
+    const project = makeProject(page(scriptTag('/assets/index-a.js')), {
+      'assets/index-a.js': appEntry,
+      'assets/preload-p.js': preloadHelper,
+      'assets/mermaid-m.js': mermaidText(),
+    });
+    const r = runHere(project);
+    expect(r.status, r.stderr).toBe(0);
+  });
+
+  it('引数なしで、今いるフォルダの dist/ の起動時の JS に mermaid があれば終了コード 1', () => {
+    const project = makeProject(page(scriptTag('/assets/index-a.js')), {
+      'assets/index-a.js': 'import"./b.js";',
+      'assets/b.js': mermaidText(),
+    });
+    expect(runHere(project).status).toBe(1);
+  });
+
+  it('引数なしで、今いるフォルダの dist/ が 307,201 バイトなら終了コード 1', () => {
+    const project = makeProject(page(scriptTag('/assets/index-a.js')), { 'assets/index-a.js': pad(LIMIT + 1) });
+    expect(runHere(project).status).toBe(1);
+  });
+
+  it('引数なしで、今いるフォルダに dist/ が無ければ終了コード 1', () => {
+    const empty = path.join(work, `project-${++count}`);
+    mkdirSync(empty, { recursive: true });
+    expect(runHere(empty).status).toBe(1);
   });
 
   it('ほかのプログラムから import しただけでは、コマンドとしての処理（検査と終了コード）が動かない', () => {

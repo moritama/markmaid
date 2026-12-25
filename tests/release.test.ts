@@ -98,11 +98,125 @@ describe('npm run build の最後に軽さの検査を実行する（§6 T07）'
 });
 
 describe('scripts/ の 2 つのスクリプトは、コミットされるものだけに頼る', () => {
-  /** 行の頭の import・export … from と、import() の指定子（文字列の中の「import」は、行の頭でなければ数えない） */
-  const specifiers = (src: string): string[] => [
-    ...[...src.matchAll(/^\s*(?:import|export)\s*(?:[^"'`;()]*?\bfrom\s*)?["']([^"']+)["']/gm)].map((m) => m[1] ?? ''),
-    ...[...src.matchAll(/\bimport\s*\(\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1] ?? ''),
-  ];
+  /**
+   * 注釈を空白に、文字列・テンプレート・正規表現リテラルの中身を x に置き換える（長さと位置は変えない）。
+   * 注釈の説明文や、作る Markdown の中のコード（文字列）にある「import」を、import と数えないため（テストレビューの指摘 1）。
+   */
+  const mask = (src: string): string => {
+    const out = src.split('');
+    const fill = (from: number, to: number, ch: string): void => {
+      for (let k = from; k < to && k < out.length; k++) if (out[k] !== '\n') out[k] = ch;
+    };
+    // 直前の意味のある字句: '' = 文の頭、'w' = 語・数、そのほかは記号そのもの
+    let prev = '';
+    let prevWord = '';
+    const regexAfterWord = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'yield', 'await']);
+    let i = 0;
+    while (i < src.length) {
+      const c = src[i] ?? '';
+      const n = src[i + 1] ?? '';
+      if (c === '/' && n === '/') {
+        const e = src.indexOf('\n', i);
+        const end = e < 0 ? src.length : e;
+        fill(i, end, ' ');
+        i = end;
+        continue;
+      }
+      if (c === '/' && n === '*') {
+        const e = src.indexOf('*/', i + 2);
+        const end = e < 0 ? src.length : e + 2;
+        fill(i, end, ' ');
+        i = end;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        while (j < src.length && src[j] !== c) {
+          if (src[j] === '\\') j++;
+          else if (c !== '`' && src[j] === '\n') break;
+          j++;
+        }
+        fill(i + 1, j, 'x');
+        i = j + 1;
+        prev = c;
+        continue;
+      }
+      if (c === '/' && (prev === '' || (prev === 'w' ? regexAfterWord.has(prevWord) : !')]'.includes(prev)))) {
+        let j = i + 1;
+        let inClass = false;
+        while (j < src.length && src[j] !== '\n') {
+          const d = src[j];
+          if (d === '\\') j++;
+          else if (d === '[') inClass = true;
+          else if (d === ']') inClass = false;
+          else if (d === '/' && !inClass) break;
+          j++;
+        }
+        fill(i + 1, j, 'x');
+        i = j + 1;
+        prev = '/';
+        continue;
+      }
+      if (/\s/.test(c)) {
+        i++;
+        continue;
+      }
+      if (/[\w$]/.test(c)) {
+        let j = i;
+        while (j < src.length && /[\w$]/.test(src[j] ?? '')) j++;
+        prevWord = src.slice(i, j);
+        prev = 'w';
+        i = j;
+        continue;
+      }
+      prev = c;
+      i++;
+    }
+    return out.join('');
+  };
+
+  /** 静的な import・export … from、import()、require() の指定子。注釈・文字列・正規表現の中は数えない */
+  const specifiers = (src: string): string[] => {
+    const masked = mask(src);
+    const pick = (re: RegExp): string[] =>
+      [...masked.matchAll(re)].map((m) => {
+        const end = (m.index ?? 0) + m[0].length - 1; // 閉じる引用符の位置
+        return src.slice(end - (m[1] ?? '').length, end);
+      });
+    return [
+      ...pick(/(?<![\w$.])(?:import|export)\s*(?:[^"'`;()]*?\bfrom\s*)?["'](x+)["']/g),
+      ...pick(/(?<![\w$.])import\s*\(\s*["'`](x+)["'`]/g),
+      ...pick(/(?<![\w$.])require\s*\(\s*["'`](x+)["'`]/g),
+    ];
+  };
+
+  describe('指定子を集める道具そのものの確かめ', () => {
+    it.each([
+      ["import fs from 'node:fs';", ['node:fs']],
+      ["import'./a.js'", ['./a.js']],
+      ['export * from "./b.js";', ['./b.js']],
+      ["import {\n  a,\n  b,\n} from '../c.js';", ['../c.js']],
+      ["const m = await import('./d.js');", ['./d.js']],
+      ['const m = await import(`./e.js`);', ['./e.js']],
+      ["const r = require('./f.cjs');", ['./f.cjs']],
+      ["const re = /[\"'](?:import|export)/g;\nimport x from './g.js';", ['./g.js']],
+      ["const s = 'a//b';\nimport x from './h.js';", ['./h.js']],
+      ["const n = 4 / 2; import x from './i.js'; const k = n / 2;", ['./i.js']],
+    ])('見つける: %j', (src, want) => {
+      expect(specifiers(src)).toEqual(want);
+    });
+
+    it.each([
+      "// 動的な import(\"./x.js\") はたどらない\nimport fs from 'node:fs';",
+      "/* import x from './x.js' */\nimport fs from 'node:fs';",
+      "/**\n * import x from './x.js';\n */\nimport fs from 'node:fs';",
+      "const s = \"import x from './x.js'\";\nimport fs from 'node:fs';",
+      "const code = `\nimport x from './x.js';\nexport * from './y.js';\n`;\nimport fs from 'node:fs';",
+      "const re = /import\\s*\\([\"']x/g;\nimport fs from 'node:fs';",
+    ])('注釈・文字列・正規表現の中は数えない: %j', (src) => {
+      expect(specifiers(src)).toEqual(['node:fs']);
+    });
+  });
 
   it.each(['check-bundle.mjs', 'make-large-md.mjs'])('scripts/%s は node: の組み込みと package.json の依存だけを import する', (name) => {
     const src = read('scripts', name);
