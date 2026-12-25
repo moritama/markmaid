@@ -39,7 +39,8 @@ describe('main.ts のつなぎ', () => {
     expect(main).toMatch(/\bcreateFinder\s*\(/);
     expect(main).toMatch(/\bcreateFindBar\s*\(/);
     expect(main).toMatch(/\bonRender\b/);
-    expect(main).toMatch(/['"]#find-bar['"]/);
+    // querySelector('#find-bar') でも getElementById('find-bar') でもよい
+    expect(main).toMatch(/['"]#find-bar['"]|getElementById\(\s*['"]find-bar['"]\s*\)/);
     expect(main).toMatch(/from\s*['"]\.\/ui\/find['"]/);
   });
 });
@@ -75,6 +76,11 @@ mark.find-hit { background-color: var(--hit); }
 mark.find-current { background-color: var(--cur); }`;
     expect(findColorProblems(media)).toEqual([]);
     expect(findBarProblems(media)).toEqual([]);
+    // 親のセレクタが付いていてもよい
+    expect(findBarProblems('.panes .find-bar { display: flex; } .panes > .find-bar[hidden] { display: none; }')).toEqual([]);
+    expect(findBarProblems('main > #find-bar { display: grid; } [hidden] { display: none; }')).toEqual([]);
+    // 欄の中の要素の display は、欄の [hidden] とは関係しない
+    expect(findBarProblems('.find-bar { position: absolute; } .find-bar span { display: flex; }')).toEqual([]);
   });
 
   it('合わない CSS（色を直に書く・同じ色・暗い画面の値が無い・[hidden] で隠れない）では、問題を返す', () => {
@@ -83,6 +89,9 @@ mark.find-current { background-color: var(--cur); }`;
     expect(findColorProblems(':root{--a:#ff0;--b:#f80} .find-hit{background:var(--a)} .find-current{background:var(--b)}')).not.toEqual([]);
     expect(findBarProblems('.find-bar { display: flex; }')).not.toEqual([]);
     expect(findBarProblems('.preview { display: flex; }')).not.toEqual([]);
+    expect(findBarProblems('.panes .find-bar { display: flex; }')).not.toEqual([]);
+    // 欄の中の要素の規則は、欄の規則に数えない
+    expect(findBarProblems('.find-bar input { display: block; }')).not.toEqual([]);
   });
 });
 

@@ -76,13 +76,38 @@ describe('search', () => {
   it('空・空白だけの語は 0 件で、前の色は外れる', () => {
     const f = make('<p>abc</p>');
     const before = root.innerHTML;
+    const s = shape(root);
     f.search('b');
     expect(hitMarks()).toHaveLength(1);
     expect(f.search('')).toEqual({ total: 0, current: 0 });
     expect(root.innerHTML).toBe(before);
+    expect(shape(root)).toBe(s);
     f.search('b');
     expect(f.search('  ')).toEqual({ total: 0, current: 0 });
     expect(root.innerHTML).toBe(before);
+    expect(shape(root)).toBe(s);
+  });
+
+  it('当たった後に、0 件の語や別の所の語で search すると、前の所は付ける前と同じ HTML・同じ文字のかたまりに戻る（clear を呼ばなくても）', () => {
+    const f = make('<p>abc <strong>de</strong>f</p><p>xyz</p>');
+    const html = root.innerHTML;
+    const s = shape(root);
+    const first = root.children[0]!;
+    const firstHtml = first.innerHTML;
+    const firstShape = shape(first);
+    // 要素をまたぐ語（ef）で、1 つ目の段落に色を付ける
+    f.search('ef');
+    expect(hitMarks().length).toBeGreaterThan(0);
+    // 別の所（2 つ目の段落）だけに当たる語: 1 つ目の段落は元どおり
+    expect(f.search('y')).toEqual({ total: 1, current: 1 });
+    expect(first.innerHTML).toBe(firstHtml);
+    expect(shape(first)).toBe(firstShape);
+    f.search('b');
+    expect(hitMarks()).toHaveLength(1);
+    // 0 件の語: 全体が元どおり
+    expect(f.search('none')).toEqual({ total: 0, current: 0 });
+    expect(root.innerHTML).toBe(html);
+    expect(shape(root)).toBe(s);
   });
 
   it('次の search は前の色を外してから付ける（mark の中に mark を作らない）', () => {

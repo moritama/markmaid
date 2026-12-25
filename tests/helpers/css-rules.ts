@@ -42,12 +42,19 @@ export function findColorProblems(css: string): string[] {
   return problems;
 }
 
-/** 検索欄（.find-bar か #find-bar）の規則の問題を返す。display を決めるなら [hidden] で display: none にする */
+/**
+ * 検索欄（.find-bar か #find-bar）の規則の問題を返す。display を決めるなら [hidden] で display: none にする。
+ * セレクタの前に親（`.panes .find-bar`、`.panes > #find-bar[hidden]` など）が付いていてもよい。
+ * 欄の中の要素（`.find-bar input` など）の規則は、欄の規則に数えない。
+ */
 export function findBarProblems(css: string): string[] {
   const selects = (re: RegExp) => (selectors: string): boolean => selectors.split(',').some((s) => re.test(s.trim()));
-  const bar = rulesFor(css, selects(/^(div)?[.#]find-bar$/));
+  const bar = rulesFor(css, selects(/(^|[\s>+~])(div)?[.#]find-bar$/));
   if (bar === '') return ['.find-bar の規則が無い'];
-  if (/display\s*:\s*(?!none)/.test(bar) && !/display\s*:\s*none/.test(rulesFor(css, selects(/^((div)?[.#]find-bar)?\[hidden\]$/)))) {
+  if (
+    /display\s*:\s*(?!none)/.test(bar) &&
+    !/display\s*:\s*none/.test(rulesFor(css, selects(/^\[hidden\]$|(^|[\s>+~])(div)?[.#]find-bar\[hidden\]$/)))
+  ) {
     return ['.find-bar の display を決めているのに、[hidden] で隠れない'];
   }
   return [];
