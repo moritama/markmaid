@@ -63,6 +63,12 @@ body {
   font-size: 0.8125rem;
   color: var(--muted);
 }
+.version {
+  flex: none;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
 .panes {
   position: relative;
   flex: 1 1 auto;

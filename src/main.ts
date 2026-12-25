@@ -1,6 +1,7 @@
 import { createSession, windowTitle } from './core/session';
 import { isFindKey, shortcutFor } from './core/shortcuts';
 import type { DocumentState } from './core/state';
+import { appVersion } from './platform/tauri-app-info';
 import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
 import { createTauriImageLoader } from './platform/tauri-images';
@@ -19,6 +20,7 @@ const editorPane = document.querySelector<HTMLElement>('#editor')!;
 const toggleButton = document.querySelector<HTMLButtonElement>('#toggle-mode')!;
 const openButton = document.querySelector<HTMLButtonElement>('#open')!;
 const status = document.querySelector<HTMLElement>('.status')!;
+const versionLabel = document.querySelector<HTMLElement>('#version')!;
 // CodeMirror の keymap と同じ決め方で Mod が Cmd か Ctrl かを判定する
 const isMac = /Mac/.test(navigator.platform);
 const appWindow = createTauriWindow();
@@ -143,6 +145,10 @@ setInterval(() => {
 }, 2000);
 
 onChange(session.state());
+// 版を取れなくても、空のまま使える
+appVersion().then((v) => {
+  versionLabel.textContent = `v${v}`;
+}).catch(() => {});
 void workspace.setText('');
 void onOpenFiles((paths) =>
   void runOpen(() => (paths.length === 1 ? session.openPath(paths[0]!) : session.openDropped(paths))),
