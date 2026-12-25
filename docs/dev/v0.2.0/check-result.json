@@ -1,0 +1,415 @@
+{
+  "version": "0.2.0",
+  "commit": "8e6a3fe",
+  "options": [],
+  "results": [
+    {
+      "id": "C01",
+      "title": "起点の子孫で、ブランチが正しい",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C01b",
+      "title": "未コミットの変更が無い",
+      "status": "WARN",
+      "detail": "1 件（ほかの項目は途中の変更を見ている可能性があります）: ?? docs/dev/v0.2.0/COMPLETION_REPORT.md"
+    },
+    {
+      "id": "C02",
+      "title": "実装のコミットが tests/・設計メモを、設計のコミットが許可された場所の外を変えていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C03",
+      "title": "変更禁止の場所が変わっていない。キットのファイルがコミットされていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C04",
+      "title": "依存が起点から変わっていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C05",
+      "title": "ユーザー名・ローカルパス・秘密鍵らしい文字列が無い",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C06",
+      "title": "CSP・ドロップの範囲・権限が決定事項（H4〜H6）のとおり",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C07",
+      "title": "Tauri は src/platform/ だけ。CodeMirror・mermaid は import() で読む。HTML を入れる道が 1 つ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C08",
+      "title": "済んだタスクに、設計メモと「外部の事実」「目視確認」の節がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "K01",
+      "title": "リポジトリのキットが、元のキットと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-1",
+      "title": "http・https・mailto だけを開く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-2",
+      "title": "リンクで画面を切り替えず、許したものだけを 1 回開く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-3",
+      "title": "style 属性と、アプリの要素とぶつかる id・name を残さない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-4",
+      "title": "残すべきものが残り、危ないものが消える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-1",
+      "title": "LF・CRLF・BOM は、開いて保存しても同じバイト列",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-2",
+      "title": "CR だけの改行も読み、混ざった改行は多い方にそろえる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-3",
+      "title": "UTF-8 でないもの・NUL を含むものは開かない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-4",
+      "title": "混ざった改行の知らせに、そろえる先が入る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-1",
+      "title": "mermaid のブロックだけを変換し、中身を文字として残す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-2",
+      "title": "mermaid は、図のある文書を初めて出すときに 1 回だけ読み込む",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-3",
+      "title": "誤りのある図だけをエラーにし、ほかは残す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-4",
+      "title": "読み込みに失敗したらエラーを出し、次は試し直す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-5",
+      "title": "古い描画が後から終わっても、新しい内容のまま",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-6",
+      "title": "本物の mermaid で図が出て、文書側の指定で安全の設定が緩まない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-1",
+      "title": "エディタは、初めて編集にするときに 1 回だけ作る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-2",
+      "title": "最後の入力から 400 ms 後に、最後の内容で 1 回だけ描く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-3",
+      "title": "閲覧へ戻すと、待たずに最新を描く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-4",
+      "title": "別の文書にしたら、古い再描画が後から出ない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-5",
+      "title": "エディタの読み込みに失敗しても、次に試し直せる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-6",
+      "title": "本物のエディタで、差し替えは編集に数えず、取り消しで前の文書に戻らない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-7",
+      "title": "キーの組み合わせ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "開いて直して保存すると、改行と BOM が元のまま",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-2",
+      "title": "対象外・読めない・UTF-8 でないファイルでは、今の文書を変えない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-3",
+      "title": "未保存の確かめ（開く）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-4",
+      "title": "閉じる前の確かめ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-5",
+      "title": "保存に失敗しても内容と未保存の印が残り、理由を知らせる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-6",
+      "title": "保存している間に進んだ編集は、未保存のまま残る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-7",
+      "title": "混ざった改行は、書く前に知らせる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-8",
+      "title": "ドロップは、対象の最初の 1 件だけを開く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-9",
+      "title": "窓の題名",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-1",
+      "title": "閲覧中は黙って読み直し、変わっていなければ読まない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-2",
+      "title": "編集中は確かめ、断ったら同じ変更では聞かない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-3",
+      "title": "自分の保存を、外での変更と間違えない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-4",
+      "title": "保存の前にも確かめる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-5",
+      "title": "ファイルが無くなっても内容が残る。重ねて呼んでも二重に聞かない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-6",
+      "title": "external が無ければ、今までどおり動く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-7",
+      "title": "画像は、同じフォルダより下だけ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-8",
+      "title": "Web の画像を読み込まず、代わりの文字を出す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-1",
+      "title": "語は、大文字小文字を区別せず、記号もそのままの文字として探す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-2",
+      "title": "要素をまたぐ語は 1 件。段落などの区切りはまたがない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-3",
+      "title": "次・前は端で回り、今の 1 件を見える所へ動かす",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-4",
+      "title": "閉じると元の HTML に戻り、文書に書かれた mark は残る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-5",
+      "title": "図の中は探さず、触らない。色を付けるのは 1,000 件まで",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-6",
+      "title": "描き直した後も、番号を保って色を付け直す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-7",
+      "title": "検索欄の操作と、日本語の変換",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-8",
+      "title": "Mod+F だけで開き、画面につながっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "R05",
+      "title": "src-tauri/src/paths.rs の openable_file",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "R06",
+      "title": "src-tauri/src/paths.rs の resolve_image",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X01",
+      "title": "npm test",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X02",
+      "title": "npm run build",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X03",
+      "title": "cargo check --locked",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-1",
+      "title": "版が 0.2.0 でそろっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-2",
+      "title": "npm run build の最後に、軽さの検査を実行する",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-3",
+      "title": "軽さの検査が、重い部品と大きさの超過を見つける",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-4",
+      "title": "今のビルドで、起動時の JS に CodeMirror と mermaid が無く、300 KB 以下",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-5",
+      "title": "約 1 MB の見本の文書を作れる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-6",
+      "title": "README に要る項目がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C09",
+      "title": "完了報告書があり、書き残しが無く、テストの件数が集めた値と同じ",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

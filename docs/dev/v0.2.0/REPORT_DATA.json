@@ -1,0 +1,15 @@
+{
+  "generatedAt": "2026-12-25T04:00:16.401Z",
+  "vitest": {
+    "success": true,
+    "numPassedTests": 689,
+    "numFailedTests": 0,
+    "numSkippedTests": 0,
+    "skipped": [],
+    "failed": []
+  },
+  "build": {
+    "startupJsKB": 131.6,
+    "distTotalKB": 3252.6
+  }
+}
