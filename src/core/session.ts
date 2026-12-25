@@ -1,3 +1,4 @@
+import type { ExternalChanges } from '../ports/external-changes';
 import type { FileAccess } from '../ports/file-access';
 import type { Prompts } from '../ports/prompts';
 import {
@@ -21,6 +22,7 @@ export interface SessionDeps {
   files: FileAccess;
   prompts: Prompts;
   onChange(state: DocumentState): void;
+  external?: ExternalChanges;
 }
 
 /** 文書の開閉・編集・保存・閉じる確認を管理するセッション。 */
@@ -33,6 +35,7 @@ export interface Session {
   openDropped(paths: string[]): Promise<void>;
   save(): Promise<boolean>;
   confirmClose(): Promise<boolean>;
+  checkExternalChange(): Promise<void>;
 }
 
 const OPENABLE_EXT_RE = /\.(md|markdown|txt)$/i;
@@ -63,6 +66,9 @@ export function windowTitle(state: DocumentState): string {
 export function createSession(deps: SessionDeps): Session {
   let current: DocumentState = initialState;
   let queue: Promise<unknown> = Promise.resolve();
+  let known: string | null = null;
+  let declined: string | null = null;
+  let failed: string | null = null;
 
   const set = (next: DocumentState): void => {
     current = next;
@@ -76,7 +82,72 @@ export function createSession(deps: SessionDeps): Session {
     return p;
   };
 
+  const stampOf = async (path: string): Promise<string | null> => {
+    if (!deps.external) return null;
+    try {
+      return await deps.external.stamp(path);
+    } catch {
+      return null;
+    }
+  };
+
+  const handleExternal = async (forSave: boolean): Promise<'none' | 'reloaded' | 'failed'> => {
+    if (!deps.external || current.path === null) return 'none';
+    const path = current.path;
+    const now = await stampOf(path);
+    if (now === null || now === known || now === declined) return 'none';
+    if (!forSave && now === failed) return 'none';
+    if (current.path !== path) return 'none';
+
+    const silent = current.mode === 'view' && !isDirty(current);
+    if (!silent) {
+      const reload = await deps.external.confirmReload(fileNameOf(path));
+      if (current.path !== path) return 'none';
+      if (!reload) {
+        declined = now;
+        return 'none';
+      }
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await deps.files.read(path);
+    } catch (error) {
+      failed = now;
+      await deps.prompts.notify(`読み直せませんでした。${reasonOf(error)}`);
+      return 'failed';
+    }
+
+    const decoded = decodeTextFile(bytes);
+    if (!decoded.ok) {
+      failed = now;
+      await deps.prompts.notify(openFailureMessage(decoded.reason));
+      return 'failed';
+    }
+
+    if (current.path !== path) return 'none';
+    // 印取得や読み込みの待機中に編集モード・未保存になった場合は、黙って上書きせず利用者に確かめる
+    if (silent && (current.mode !== 'view' || isDirty(current))) {
+      const reload = await deps.external.confirmReload(fileNameOf(path));
+      if (current.path !== path) return 'none';
+      if (!reload) {
+        declined = now;
+        return 'none';
+      }
+    }
+
+    set(openedFile(current, { path, text: decoded.text, format: decoded.format }));
+    known = now;
+    declined = null;
+    failed = null;
+    return 'reloaded';
+  };
+
   const doSave = async (): Promise<boolean> => {
+    if (current.path !== null) {
+      if ((await handleExternal(true)) !== 'none') return false;
+    }
+
     const path = current.path ?? (await deps.files.pickSavePath('無題.md'));
     if (path === null) return false;
 
@@ -95,6 +166,10 @@ export function createSession(deps: SessionDeps): Session {
     }
 
     set(savedFile(current, path, text));
+    // 自分の保存を外部変更と誤認しないよう、書き込み完了後の印を記録する
+    known = await stampOf(path);
+    declined = null;
+    failed = null;
     return true;
   };
 
@@ -118,6 +193,9 @@ export function createSession(deps: SessionDeps): Session {
 
     if (!(await canLeave())) return;
 
+    // 読み込み中の外部変更を見落とさないよう、読む前に印を取る
+    const stamp = await stampOf(path);
+
     let bytes: Uint8Array;
     try {
       bytes = await deps.files.read(path);
@@ -133,6 +211,9 @@ export function createSession(deps: SessionDeps): Session {
     }
 
     set(openedFile(current, { path, text: decoded.text, format: decoded.format }));
+    known = stamp;
+    declined = null;
+    failed = null;
   };
 
   return {
@@ -191,6 +272,12 @@ export function createSession(deps: SessionDeps): Session {
 
     confirmClose(): Promise<boolean> {
       return serial(canLeave);
+    },
+
+    checkExternalChange(): Promise<void> {
+      return serial(async () => {
+        await handleExternal(false);
+      });
     },
   };
 }

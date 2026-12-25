@@ -105,3 +105,12 @@ body {
   font-size: 0.85em;
   white-space: pre-wrap;
 }
+.preview .image-blocked {
+  display: inline-block;
+  padding: 0.1em 0.5em;
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 0.9em;
+}

@@ -3,8 +3,68 @@
 
 mod paths;
 
-use tauri::{DragDropEvent, WindowEvent};
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 use tauri_plugin_fs::FsExt;
+
+/// 画像の上限（20 MB = 20 * 1024 * 1024 バイト）
+const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+const OPEN_FILES_EVENT: &str = "markmaid://open-files";
+
+/// 画面が取りに来るまで、開くファイルを貯めておく（画面の準備の前に届いた分を落とさない）
+#[derive(Default)]
+struct PendingFiles(Mutex<Vec<String>>);
+
+/// 開けるファイルなら fs プラグインの範囲に 1 件だけ許可し、貯めて画面に知らせる
+fn queue_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, path: PathBuf) {
+    if !paths::is_openable_file(&path) {
+        return;
+    }
+    if app.fs_scope().allow_file(&path).is_err() {
+        return;
+    }
+    let Some(text) = path.to_str() else {
+        return;
+    };
+    if let Ok(mut list) = app.state::<PendingFiles>().0.lock() {
+        list.push(text.to_string());
+    }
+    let _ = app.emit(OPEN_FILES_EVENT, ());
+}
+
+#[tauri::command]
+fn take_opened_files(state: tauri::State<'_, PendingFiles>) -> Vec<String> {
+    state
+        .0
+        .lock()
+        .map(|mut l| std::mem::take(&mut *l))
+        .unwrap_or_default()
+}
+
+/// 開くことを許した文書（fs プラグインの範囲にある）と同じフォルダより下の画像だけを読む
+#[tauri::command]
+async fn read_image(
+    app: tauri::AppHandle,
+    document: String,
+    relative: String,
+) -> Result<tauri::ipc::Response, String> {
+    let document = PathBuf::from(document);
+    if !app.fs_scope().is_allowed(&document) {
+        return Err("開いていない文書です".into());
+    }
+    let path = paths::resolve_image(&document, &relative).ok_or("画像がありません")?;
+    let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(MAX_IMAGE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err("20 MB を超える画像は出しません".into());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
 
 fn main() {
     #[cfg(windows)]
@@ -17,6 +77,21 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(PendingFiles::default())
+        .invoke_handler(tauri::generate_handler![read_image, take_opened_files])
+        .setup(|app| {
+            if let Some(arg) = std::env::args_os().nth(1) {
+                let path = PathBuf::from(arg);
+                // 相対パスなら今のフォルダから解決する。canonicalize は Windows で \\?\ になるため使わない
+                let path = if path.is_relative() {
+                    std::env::current_dir().map(|d| d.join(&path)).unwrap_or(path)
+                } else {
+                    path
+                };
+                queue_open(app.handle(), path);
+            }
+            Ok(())
+        })
         // scopeDroppedPaths が false なので、落とされたものは自分で 1 件ずつ許可する（H5）
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths: dropped, .. }) = event {
@@ -37,9 +112,21 @@ fn main() {
         }
     });
 
-    builder
-        .run(tauri::generate_context!())
+    let app = builder
+        .build(tauri::generate_context!())
         .expect("アプリを起動できませんでした");
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = event {
+            for url in urls {
+                if let Ok(path) = url.to_file_path() {
+                    queue_open(app, path);
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }
 
 #[cfg(target_os = "macos")]
@@ -109,7 +196,6 @@ fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tau
 /// 終了の操作。窓があれば閉じる操作として送り（画面の確かめを通る）、無ければ終える
 #[cfg(target_os = "macos")]
 fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    use tauri::Manager;
     match app.get_webview_window("main") {
         Some(window) => {
             let _ = window.close();

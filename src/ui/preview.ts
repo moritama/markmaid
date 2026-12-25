@@ -1,3 +1,4 @@
+import { localImagePath } from '../core/images';
 import { renderMarkdown } from '../core/markdown';
 
 /**
@@ -12,6 +13,7 @@ export interface MermaidApi {
 /** プレビュー生成に必要な外部依存。 */
 export interface PreviewDeps {
   loadMermaid(): Promise<MermaidApi>;
+  loadImage?(relativePath: string): Promise<string | null>;
 }
 
 /** プレビュー画面の更新インターフェース。 */
@@ -48,7 +50,18 @@ function replaceWithError(node: HTMLElement, err: unknown): void {
 }
 
 /**
- * Markdown の描画と mermaid 図の遅延読み込み・逐次描画を行うプレビューを作成する。
+ * 読み込めない画像・許可外の画像を、安全な代わりの文字要素で置き換える。
+ * alt 属性は HTML として解釈されないよう必ず textContent で入れる。
+ */
+function replaceImageWithBlocked(img: HTMLImageElement): void {
+  const el = document.createElement('span');
+  el.className = 'image-blocked';
+  el.textContent = img.getAttribute('alt') || '画像';
+  img.replaceWith(el);
+}
+
+/**
+ * Markdown の描画と mermaid 図の遅延読み込み・逐次描画、ローカル画像の安全な読み込みを行うプレビューを作成する。
  */
 export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
   let generation = 0;
@@ -78,33 +91,80 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
   return {
     async update(source: string): Promise<void> {
       const gen = ++generation;
-      root.innerHTML = renderMarkdown(source);
+      // 画面に入れる前に画像の src・srcset を外すため、一度 template 内で処理する
+      const tpl = document.createElement('template');
+      tpl.innerHTML = renderMarkdown(source);
 
-      const nodes = [...root.querySelectorAll<HTMLElement>('div.mermaid')];
-      if (nodes.length === 0) return;
+      const pendingImages: { img: HTMLImageElement; path: string }[] = [];
+      for (const img of [...tpl.content.querySelectorAll('img')]) {
+        const src = img.getAttribute('src');
+        img.removeAttribute('src');
+        img.removeAttribute('srcset');
 
-      let api: MermaidApi;
-      try {
-        api = await getMermaid();
-      } catch (err) {
-        if (gen === generation) {
-          for (const node of nodes) {
-            replaceWithError(node, err);
-          }
+        if (src !== null && /^data:image\//i.test(src)) {
+          img.setAttribute('src', src);
+          continue;
         }
-        return;
+        const path = src === null ? null : localImagePath(src);
+        if (path === null || !deps.loadImage) {
+          replaceImageWithBlocked(img);
+          continue;
+        }
+        pendingImages.push({ img, path });
       }
 
-      for (const node of nodes) {
-        if (gen !== generation) return;
+      root.replaceChildren(tpl.content);
+
+      const loadImages = async (): Promise<void> => {
+        if (pendingImages.length === 0 || !deps.loadImage) return;
+        const loadImage = deps.loadImage;
+        await Promise.all(
+          pendingImages.map(async ({ img, path }) => {
+            let url: string | null = null;
+            try {
+              url = await loadImage(path);
+            } catch {
+              url = null;
+            }
+            if (gen !== generation) return;
+            if (url !== null && /^data:image\//i.test(url)) {
+              img.setAttribute('src', url);
+            } else {
+              replaceImageWithBlocked(img);
+            }
+          }),
+        );
+      };
+
+      const drawMermaid = async (): Promise<void> => {
+        const nodes = [...root.querySelectorAll<HTMLElement>('div.mermaid')];
+        if (nodes.length === 0) return;
+
+        let api: MermaidApi;
         try {
-          await api.run({ nodes: [node] });
+          api = await getMermaid();
         } catch (err) {
           if (gen === generation) {
-            replaceWithError(node, err);
+            for (const node of nodes) {
+              replaceWithError(node, err);
+            }
+          }
+          return;
+        }
+
+        for (const node of nodes) {
+          if (gen !== generation) return;
+          try {
+            await api.run({ nodes: [node] });
+          } catch (err) {
+            if (gen === generation) {
+              replaceWithError(node, err);
+            }
           }
         }
-      }
+      };
+
+      await Promise.all([loadImages(), drawMermaid()]);
     },
   };
 }

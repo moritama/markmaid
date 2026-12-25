@@ -1,7 +1,10 @@
 import { createSession, windowTitle } from './core/session';
 import { shortcutFor } from './core/shortcuts';
 import type { DocumentState } from './core/state';
+import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
+import { createTauriImageLoader } from './platform/tauri-images';
+import { onOpenFiles } from './platform/tauri-launch';
 import { tauriLinkOpener } from './platform/tauri-link-opener';
 import { tauriPrompts } from './platform/tauri-prompts';
 import { createTauriWindow } from './platform/tauri-window';
@@ -19,8 +22,10 @@ const isMac = /Mac/.test(navigator.platform);
 const appWindow = createTauriWindow();
 
 attachLinkHandler(root, tauriLinkOpener);
+const images = createTauriImageLoader(() => session.state().path);
 const preview = createPreview(root, {
   loadMermaid: async () => (await import('mermaid')).default,
+  loadImage: (p) => images.load(p),
 });
 
 /** エディタとプレビューに出している文字。編集で来た文字は、エディタへ戻さない。 */
@@ -46,14 +51,20 @@ function onChange(state: DocumentState): void {
   toggleButton.setAttribute('aria-pressed', String(state.mode === 'edit'));
 }
 
-const session = createSession({ files: tauriFileAccess, prompts: tauriPrompts, onChange });
+const session = createSession({
+  files: tauriFileAccess,
+  prompts: tauriPrompts,
+  onChange,
+  external: tauriExternalChanges,
+});
 
-/** 開く操作の後、別の文書になっていればエディタとプレビューを差し替える。 */
+/** 開く・再読み込み操作の後、別の文書や内容になっていれば画像をリセットしエディタとプレビューを差し替える。 */
 async function runOpen(open: () => Promise<void>): Promise<void> {
   const before = session.state();
   await open();
   const after = session.state();
   if (after.path !== before.path || after.text !== shownText) {
+    images.clear();
     shownText = after.text;
     await workspace.setText(after.text);
   }
@@ -93,7 +104,7 @@ window.addEventListener(
     e.preventDefault();
     if (shortcut === 'toggle-mode') void toggleMode();
     else if (shortcut === 'open') void runOpen(() => session.openWithDialog());
-    else if (shortcut === 'save') void session.save();
+    else if (shortcut === 'save') void runOpen(async () => { await session.save(); });
   },
   { capture: true },
 );
@@ -105,5 +116,24 @@ appWindow.guardClose(() => session.confirmClose()).catch(() => {
   status.textContent = '閉じる前の確かめを準備できませんでした。保存してから閉じてください。';
 });
 
+let checking = false;
+const checkExternal = (): void => {
+  if (checking) return;
+  checking = true;
+  void runOpen(() => session.checkExternalChange()).finally(() => {
+    checking = false;
+  });
+};
+window.addEventListener('focus', checkExternal);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkExternal();
+});
+setInterval(() => {
+  if (document.visibilityState === 'visible') checkExternal();
+}, 2000);
+
 onChange(session.state());
 void workspace.setText('');
+void onOpenFiles((paths) =>
+  void runOpen(() => (paths.length === 1 ? session.openPath(paths[0]!) : session.openDropped(paths))),
+).catch(() => {});

@@ -196,3 +196,14 @@
   - 指摘 1（保存の前の確かめで「読み直す」と答えて読み直しに失敗すると上書きする）を採用。読み直しに失敗したら保存しない（`false`）。失敗した印は断った印と分け、2 秒ごとの確かめでは知らせ直さないが、保存のときはまた聞く。`tests/external-changes.test.ts` に 4 件。
   - 指摘 2（`.//etc/a.png` が `./` を除いた後に絶対パスになる）を採用。`./` を除いた後にも `/` で始まるものを `null` にする。`tests/images.test.ts` に 4 件。
   - 見本の実装を直して、見本の設定の 277 件が通ることを確かめた。`npx tsc --noEmit` の誤りは、まだ無いモジュールと `checkExternalChange` だけ。
+
+## T06 実装  (2026-12-25 10:57)
+- 変更ファイル: src/ports/external-changes.ts, src/core/session.ts, src/core/images.ts, src/ui/preview.ts, src/ui/style.css, src/platform/tauri-external-changes.ts, src/platform/tauri-images.ts, src/platform/tauri-launch.ts, src/main.ts, src-tauri/src/paths.rs, src-tauri/src/main.rs, src-tauri/tauri.conf.json, src-tauri/capabilities/default.json
+- 判断したこと:
+  - 設計メモ `docs/dev/v0.2.0/design/T06.md` の実装方針に従い、`SessionDeps.external` と `PreviewDeps.loadImage` はどちらも任意（`?`）で追加し、既存のテスト偽物との互換性を保った。
+  - `createSession` に `known`・`declined`・`failed` の 3 つの印を持たせ、`checkExternalChange` は `serial` キューに入れ、`doSave` 内からは `handleExternal(true)` を直接呼んでデッドロックを防いだ。閲覧モードの黙った読み直しは `stamp` と `read` の待機後の状態でも編集・未保存になっていないか再判定し、変わっていれば `confirmReload` で確かめるようにした。読み直し失敗時は `failed` を記録し、`doSave` は上書きせず `false` を返す。
+  - `localImagePath` は `%XX` 復号の前後の両方で `\`・`:`・`..`・先頭 `/` を拒否し、`./` 除去後も先頭 `/` を拒否した。`createPreview` は `<template>` 内で `src`・`srcset` を外してから `root.replaceChildren` で画面へ挿入し、`data:image/` 以外の `loadImage` 結果や失敗は `.image-blocked`（`alt` は `textContent`）に置き換えた。
+  - `src-tauri/src/paths.rs` に標準ライブラリのみで `resolve_image` を追加し、`src-tauri/src/main.rs` に `PendingFiles`・`take_opened_files`・`read_image`（`is_allowed` 確認と `20 * 1024 * 1024` バイト上限）、起動引数と `#[cfg(target_os = "macos")]` 付き `RunEvent::Opened` の処理を実装した。
+  - `src-tauri/tauri.conf.json` に `bundle.fileAssociations`（`md`・`markdown`、`Editor`、`Alternate`）、`src-tauri/capabilities/default.json` に `fs:allow-stat` を追加した。
+  - 型検査は `./node_modules/.bin/tsc --noEmit` を実行し、エラー 0 件を確認した（`npx tsc --noEmit` はサンドボックス内で失敗したためローカルバイナリを使用）。
+- 未解決: なし（`npm test`・`npm run build`・`cargo check --locked` および目視確認はスクリプト・人の確認待ち）
