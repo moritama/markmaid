@@ -147,3 +147,8 @@
   - 実装の前は、`folder-tree`・`folder-list`・`sidebar-layout` はモジュールが無いのでファイルごと落ち、`sidebar-wiring` は 36 件中 35 件、`sidebar-static` は 13 件中 9 件が「まだ無い」ことで落ちる。通るものは、今の動きを守るもの（開いていなければ `focus` で読まない、今の要素が残る、`on…` 属性が無い、`tauri-launch`・`tauri-window` から今の関数だけ）と、一覧の規則がまだ無いので空で通る色の確かめ。`npx tsc --noEmit` の誤りは、`src/core/folder-tree`・`src/ui/folder-list`・`src/core/sidebar-layout` が無いことと、`isSidebarKey` が無いことだけ。仮のモジュールに向けた型検査（`rootDirs`）でも、テストに型の誤りが無いことを確かめた。既存のテストの期待値は変えていない。
 - 外部の事実: `Intl.Collator` の `numeric`・`sensitivity` — MDN（2026-12-26）。`hidden` の既定の `display: none` は作者の CSS で上書きされる、`localStorage`・`setItem` の例外 — WHATWG HTML（2026-12-26）。`invoke` は `async` で reject になる — `@tauri-apps/api` 2.13.0 の `core.js`。jsdom 31.3.0 の `PointerEvent`・`setPointerCapture` — `node_modules/jsdom`。
 - 未解決: Pointer Events 仕様の `setPointerCapture` の例外の一覧は、原文を確かめられなかった（要約だけ）。`try` で囲み、`window` で受けるので、つかめなくても動く。Rust の `restore_folder` は呼ばれると今の `id` を 1 増やすので、`restore` の返事が `choose` より後に Rust に届くと、選んだフォルダの `id` が古くなり、一覧を読むと「古い id」の知らせが出る（起動の直後にダイアログで選び終えるより `restore` の方が先に終わるので、起きにくい。起きても選び直せば直る。画面側では、選んだ方を残す）。`.agy-out/scratch/t04/` は作業用の写しなので、消してよい。
+- テストレビューへの対応（2026-12-26）: 採用 3 件・却下 0 件。
+  - フォルダを開いていないときに「一覧」ボタン・Ctrl+B を押しても、`visible` を変えず `localStorage` に書かず、後で前のフォルダが届くと出ることを確かめるテストを足した（H12、解釈したこと 8）。
+  - 「隠していても、フォルダを開いたら出し…」の起動の待ち方を、行が出るのを待つ形から、「一覧」ボタンが出るのを待つ形に替えた（隠している間に行を描くことは仕様に無い）。期待値は変えていない。
+  - 一覧を出した後の `resize` で、幅を新しい最大に収め直すテスト（600: 340px、420: 160px）を足した（§4.5、§6 T04 (6)）。
+  - 実装の前は `tests/sidebar-wiring.test.ts` の 38 件中 37 件が落ちる。作業用の仮の実装では 38 件が通り、わざと誤りを入れると足した 2 件がそれぞれ落ちた。`npx tsc --noEmit` の誤りは、まだ無いモジュール・関数だけ。

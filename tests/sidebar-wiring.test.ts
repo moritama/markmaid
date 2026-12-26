@@ -291,7 +291,11 @@ describe('フォルダを開く（§4.5、§6 T04「フォルダを開く」で�
 
   it('隠していても、フォルダを開いたら出し、出したことを覚える', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":false,"width":300}');
-    await startWithFolder();
+    h.restore = async () => ({ id: 4, name: 'd' });
+    await start();
+    // 隠している間に一覧の行を描いておくかどうかは仕様に無いので、「一覧」ボタンが出るのを待つ（テストレビューの指摘 2）
+    await until(() => !hidden(toggleButton()), '「一覧」ボタンが出る');
+    await settle();
     expect(hidden(sidebar())).toBe(true);
     h.chooseAnswers = [{ id: 9, name: '選んだ' }];
     h.tree = { '': [ent('x.md')] };
@@ -399,6 +403,32 @@ describe('出す・隠す（§4.5「一覧」ボタンと isSidebarKey、§6 T04
     expect(hidden(toggleButton())).toBe(true);
     expect(hidden(resizer())).toBe(true);
   });
+
+  it('フォルダを開いていなければ、「一覧」ボタン・Ctrl+B は何もせず、visible も変えない（後で開いたとき出る）', async () => {
+    // 設計メモ T04「解釈したこと」8。restore を待たせておき、フォルダが無い間に押す
+    let finish: (info: FolderInfo | null) => void = () => {};
+    h.restore = () =>
+      new Promise<FolderInfo | null>((resolve) => {
+        finish = resolve;
+      });
+    await start();
+    await until(() => h.restoreAt.length > 0, 'restore を呼ぶ');
+    toggleButton().click();
+    key({ key: 'b', ctrlKey: true });
+    toggleButton().click();
+    key({ key: 'b', ctrlKey: true });
+    key({ key: 'b', ctrlKey: true });
+    await settle();
+    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(toggleButton())).toBe(true);
+    expect(hidden(resizer())).toBe(true);
+    expect(stored()).toBeNull();
+    // 押した回数は奇数（5 回）なので、visible を反転していれば、前のフォルダは隠れて出る
+    finish({ id: 4, name: 'd' });
+    await until(() => rowButton('a.md') !== undefined, '一覧に a.md が出る');
+    expect(hidden(sidebar())).toBe(false);
+    expect(toggleButton().getAttribute('aria-pressed')).toBe('true');
+  });
 });
 
 describe('幅（§4.5「#sidebar-resizer を引いて変える」、§6 T04 の朝の確認 (2)）', () => {
@@ -464,6 +494,19 @@ describe('次に起動したとき（§4.5「localStorage の markmaid.sidebar�
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
     await startWithFolder();
     expect(sidebar().style.width).toBe('340px');
+  });
+
+  it('一覧を出した後にウィンドウを狭くすると（resize）、一覧の幅を新しい最大に収め直す（600: 340、420: 160）', async () => {
+    // §4.5 の最大（ウィンドウの幅 − 260）、§6 T04「ウィンドウを最小にしてもはみ出さない」（テストレビューの指摘 3）
+    localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
+    await startWithFolder();
+    expect(sidebar().style.width).toBe('400px');
+    setWindowWidth(600);
+    window.dispatchEvent(new Event('resize'));
+    await until(() => sidebar().style.width === '340px', 'ウィンドウ 600 で 340px');
+    setWindowWidth(420);
+    window.dispatchEvent(new Event('resize'));
+    await until(() => sidebar().style.width === '160px', 'ウィンドウ 420 で 160px');
   });
 });
 
