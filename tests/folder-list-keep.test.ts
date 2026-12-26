@@ -144,24 +144,36 @@ describe('残る行は、同じ要素のまま、一度も外さない（§6 T09
   it('広げてから閉じる（増えてから減る）: 残る行は外さず、消えた行と知らせは残らない', () => {
     list.render('文書', BASE, null);
     const kept = ['a', 'z', 'b.md', 'f.md'].map((r) => byRelative(r));
-    list.render('文書', GROWN, null);
     changes();
+    // 2 回目（増える）と 3 回目（減る）の両方を通じて、外されていないこと
+    list.render('文書', GROWN, null);
+    expect(['a', 'z', 'b.md', 'f.md'].map((r) => byRelative(r))).toEqual(kept);
     list.render('文書', BASE.filter((r) => r.relative !== 'd.md'), null);
     const { removed } = changes();
     expect(order()).toEqual(['folder:a', 'folder:z', 'file:b.md', 'file:f.md']);
     expect(root.textContent).not.toContain('一部だけを表示しています');
-    for (const b of kept) expect(detached(removed, b), b.dataset.relative).toBe(false);
+    for (const b of kept) {
+      expect(detached(removed, b), b.dataset.relative).toBe(false);
+      expect(b.isConnected, b.dataset.relative).toBe(true);
+    }
+    ['a', 'z', 'b.md', 'f.md'].forEach((r, i) => expect(byRelative(r), r).toBe(kept[i]));
   });
 
   it('閉じてから広げる（減ってから増える。上と逆の順）: 残る行は外さない', () => {
     list.render('文書', GROWN, null);
     const kept = ['a', 'z', 'b.md', 'f.md'].map((r) => byRelative(r));
-    list.render('文書', BASE, null);
     changes();
+    // 2 回目（減る）と 3 回目（増える）の両方を通じて、外されていないこと
+    list.render('文書', BASE, null);
+    expect(['a', 'z', 'b.md', 'f.md'].map((r) => byRelative(r))).toEqual(kept);
     list.render('文書', GROWN, null);
     const { removed } = changes();
     expect(order()).toEqual(expectedOrder(GROWN));
-    for (const b of kept) expect(detached(removed, b), b.dataset.relative).toBe(false);
+    for (const b of kept) {
+      expect(detached(removed, b), b.dataset.relative).toBe(false);
+      expect(b.isConnected, b.dataset.relative).toBe(true);
+    }
+    ['a', 'z', 'b.md', 'f.md'].forEach((r, i) => expect(byRelative(r), r).toBe(kept[i]));
   });
 
   it('行が 0 件から増える・0 件に減る', () => {
@@ -243,15 +255,25 @@ describe('残した行の印と字下げは、新しい状態に直る（§6 T09
   it('aria-expanded・aria-current・フォルダの名前が変わる', () => {
     list.render('文書', [dir('a'), file('b.md'), file('c.md')], '/r/b.md');
     const a = byRelative('a');
+    const b = byRelative('b.md');
+    const c = byRelative('c.md');
+    changes();
     list.render('別の名前', [dir('a', true), file('b.md'), file('c.md')], '/r/c.md');
+    // 印が外れる b.md・付く c.md も、同じ要素のまま
     expect(byRelative('a')).toBe(a);
+    expect(byRelative('b.md')).toBe(b);
+    expect(byRelative('c.md')).toBe(c);
     expect(a.getAttribute('aria-expanded')).toBe('true');
-    expect(rowButtons().filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.dataset.relative)).toEqual(['c.md']);
+    expect(rowButtons().filter((e) => e.getAttribute('aria-current') === 'true').map((e) => e.dataset.relative)).toEqual(['c.md']);
+    expect(b.hasAttribute('aria-current')).toBe(false);
     expect(root.textContent).toContain('別の名前');
     expect(root.textContent).not.toContain('文書');
     list.render('別の名前', [dir('a'), file('b.md'), file('c.md')], null);
     expect(a.getAttribute('aria-expanded')).toBe('false');
     expect(root.querySelector('[aria-current="true"]')).toBeNull();
+    expect(byRelative('c.md')).toBe(c);
+    const { removed } = changes();
+    for (const e of [a, b, c]) expect(detached(removed, e), e.dataset.relative).toBe(false);
   });
 
   it('何回か描き直した後の見た目は、同じ引数で新しく 1 回描いたものと同じ（字下げ・印・知らせ）', () => {
@@ -263,7 +285,18 @@ describe('残した行の印と字下げは、新しい状態に直る（§6 T09
       ['別', [dir('a'), dir('z', true), file('z/q.md'), note('z', 1, '<u>読めない</u>'), file('b.md')], null],
     ];
     for (const [name, rows, active] of steps) {
+      // 前と後の両方にある行（kind と relative が同じ）は、印・字下げ・名前が変わっても同じ要素で、外されない
+      const prev = new Map(rowButtons().map((e) => [`${e.dataset.kind}:${e.dataset.relative}`, e]));
+      changes();
       list.render(name, rows, active);
+      const { removed } = changes();
+      for (const key of expectedOrder(rows)) {
+        const old = prev.get(key);
+        if (old === undefined) continue;
+        expect(detached(removed, old), `${name} ${key}`).toBe(false);
+        const [kind, ...rest] = key.split(':');
+        expect(byRelative(rest.join(':'), kind as 'folder' | 'file'), `${name} ${key}`).toBe(old);
+      }
       expect(snapshot(root), name).toEqual(fresh(name, rows, active));
     }
     expect(root.querySelector('i, u')).toBeNull();
