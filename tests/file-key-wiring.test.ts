@@ -59,7 +59,31 @@ describe('paths.rs の file_key（§3.2「#[cfg(unix)] と #[cfg(not(unix))] で
     expect(src).toMatch(/#\[cfg\(unix\)\]/);
     expect(src).toMatch(/#\[cfg\(not\(unix\)\)\]/);
     expect(src).toMatch(/MetadataExt/);
-    expect(src).toMatch(/canonicalize/);
+  });
+
+  // 夜間の cargo check と tests/file-key-rust.test.ts は macOS（Unix）でしか動かないので、
+  // それ以外（Windows）の側は、その関数の中身を文字で確かめる（resolve_image の canonicalize を数えない）
+  /** paths.rs の、指定した cfg の直後の pub fn file_key（行頭の } まで） */
+  const fileKeySource = (cfg: string): string => {
+    const src = stripRustComments(read('src-tauri', 'src', 'paths.rs'));
+    const re = new RegExp(`#\\[cfg\\(${cfg.replace(/[()]/g, '\\$&')}\\)\\]\\s*pub\\s+fn\\s+file_key\\s*\\(`);
+    const m = re.exec(src);
+    expect(m, `paths.rs に #[cfg(${cfg})] の pub fn file_key が無い`).not.toBeNull();
+    const start = m?.index ?? 0;
+    const end = src.indexOf('\n}', start);
+    return src.slice(start, end < 0 ? undefined : end + 2);
+  };
+
+  it('#[cfg(unix)] の file_key は、metadata の dev と ino を使う', () => {
+    const f = fileKeySource('unix');
+    expect(f).toMatch(/\.\s*dev\s*\(\s*\)/);
+    expect(f).toMatch(/\.\s*ino\s*\(\s*\)/);
+  });
+
+  it('#[cfg(not(unix))] の file_key は、canonicalize を使う（dev・ino は使わない）', () => {
+    const f = fileKeySource('not(unix)');
+    expect(f).toMatch(/canonicalize/);
+    expect(f).not.toMatch(/\.\s*(?:dev|ino)\s*\(\s*\)/);
   });
 });
 

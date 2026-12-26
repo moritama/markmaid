@@ -28,3 +28,9 @@
   - 実装の前は 3 ファイルとも、「`src/core/tabs` が無い」「`file_key` が無い」「コマンドが無い」で落ちることを確かめた。`npx tsc --noEmit` の誤りは `Cannot find module '../src/core/tabs'` だけ。
 - 外部の事実: `MetadataExt::dev`・`ino` — https://doc.rust-lang.org/std/os/unix/fs/trait.MetadataExt.html（2026-12-26）。`fs::metadata` はリンクをたどる — https://doc.rust-lang.org/std/fs/fn.metadata.html（2026-12-26）。`fs::canonicalize` — https://doc.rust-lang.org/std/fs/fn.canonicalize.html（2026-12-26）。コマンドの引数名・戻り値・登録・async の制約 — https://v2.tauri.app/develop/calling-rust/（2026-12-26）。`fs_scope().is_allowed` は既存の `read_image` と同じ形（docs.rs は 404）。
 - 未解決: Windows の `canonicalize` が大文字小文字だけ違うパスを同じ文字列にそろえるかは未確認（Windows の実機で人が確かめる。そろわなくても内容は失わない）。`Option` の `None` が JS で `null` になることは Tauri の文書に無く未確認（`tauriFileKey` は `?? null` と `catch` で `null` に倒す）。
+- テストレビューへの対応（2026-12-26 09:30）: 採用 4 件・却下 0 件。
+  - `confirmCloseAll` で「無題」の保存先の選択を取り消したら止まって `false` になるテストを足した。
+  - `hint` のテストを足した: 同じ名前が 3 つ（すぐ上のフォルダで見分けが付くものは値で、段数が違うものは「空でない・互いに違う・フォルダの並びの末尾」で）、片方がもう片方の途中のフォルダ、片方がいちばん上、フォルダの並びが同じ別のパス（止まらないこと）。`k` の探索に上限を付けることを設計メモに書いた。
+  - `file-key-wiring.test.ts` で、`canonicalize` をファイル全体ではなく `#[cfg(not(unix))]` の `file_key` の中で探すようにした（今ある `resolve_image` の分で通ってしまうため）。`#[cfg(unix)]` の側は `.dev()`・`.ino()` を確かめる。
+  - 作業用の仮の実装で `tabs.test.ts` 71 件が通り、仮の `paths.rs` に同じ抜き出しを当てて通ることを確かめた。実装の前は新しいテストも落ちる。`npx tsc --noEmit` の誤りは `Cannot find module '../src/core/tabs'` だけ。
+  - 未解決: いちばん上のフォルダのファイルの `hint` の文字（`''` など）と、同じ名前が 3 つ以上のときに段数を全員でそろえるかは、指示書に無いので決めていない（T02 の画面で人が見る）。

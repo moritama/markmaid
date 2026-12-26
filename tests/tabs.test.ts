@@ -716,6 +716,26 @@ describe('ウィンドウを閉じる前の確かめ（confirmCloseAll）', () =
     expect(s.paths()).toEqual(['/a.md', '/b.md']);
   });
 
+  it('未保存の「無題」で「保存する」を選び、保存先の選択を取り消したら、そこで止まって false。残りは確かめない', async () => {
+    const s = setup({ '/a.md': 'A' });
+    s.tabs.edit('新');
+    await s.tabs.openPaths(['/a.md']);
+    s.tabs.edit('A2');
+    const untitled = s.ids()[0] as number;
+    s.prompts.confirmUnsaved.mockResolvedValue('save');
+    s.ctl.savePath = null;
+    expect(await s.tabs.confirmCloseAll()).toBe(false);
+    expect(s.prompts.confirmUnsaved.mock.calls).toEqual([[null]]);
+    expect(s.files.pickSavePath).toHaveBeenCalledTimes(1);
+    expect(s.files.write).not.toHaveBeenCalled();
+    expect(dec(s.disk.get('/a.md'))).toBe('A');
+    expect(s.ids()[0]).toBe(untitled);
+    expect(s.tabs.list()).toMatchObject([
+      { path: null, dirty: true },
+      { path: '/a.md', dirty: true },
+    ]);
+  });
+
   it('すべて「保存しない」・「保存する」で進めば true', async () => {
     const s = setup({ '/a.md': 'A', '/b.md': 'B' });
     await s.tabs.openPaths(['/a.md', '/b.md']);
@@ -880,6 +900,52 @@ describe('同じ名前の見分け（hint）', () => {
     const s = setup({ 'C:\\p\\docs\\a.md': '1', 'C:\\q\\docs\\a.md': '2' });
     await s.tabs.openPaths(['C:\\p\\docs\\a.md', 'C:\\q\\docs\\a.md']);
     expect(s.tabs.list().map((t: TabInfo) => t.hint)).toEqual(['p/docs', 'q/docs']);
+  });
+
+  it('同じ name が 3 つで、すぐ上のフォルダで見分けが付くなら、それぞれのフォルダ（x・y・z）', async () => {
+    const s = setup({ '/w/x/a.md': '1', '/w/y/a.md': '2', '/w/z/a.md': '3' });
+    await s.tabs.openPaths(['/w/x/a.md', '/w/y/a.md', '/w/z/a.md']);
+    expect(s.tabs.list().map((t: TabInfo) => t.hint)).toEqual(['x', 'y', 'z']);
+  });
+
+  it('同じ name が 3 つで、見分けに要る段数が違っても、すべてに hint が付き、互いに違い、フォルダの並びの末尾である', async () => {
+    const ps = ['/p/docs/a.md', '/q/docs/a.md', '/r/notes/a.md'];
+    const s = setup({ [ps[0] as string]: '1', [ps[1] as string]: '2', [ps[2] as string]: '3' });
+    await s.tabs.openPaths(ps);
+    const hints = s.tabs.list().map((t: TabInfo) => t.hint);
+    // 段数を全員でそろえるか（p/docs・q/docs・r/notes）、タブごとに変えるか（p/docs・q/docs・notes）は指示書に無いので決めない
+    expect(hints.every((h: string | null) => typeof h === 'string' && h.length > 0)).toBe(true);
+    expect(new Set(hints).size).toBe(3);
+    ps.forEach((p, i) => {
+      const folders = p.split('/').slice(1, -1).join('/');
+      const h = hints[i] as string;
+      expect(folders === h || folders.endsWith(`/${h}`), `${p} の hint ${h}`).toBe(true);
+    });
+    expect(hints.slice(0, 2)).toEqual(['p/docs', 'q/docs']);
+  });
+
+  it('片方がもう片方の途中のフォルダにあるとき（/docs/a.md と /w/docs/a.md → docs と w/docs）', async () => {
+    const s = setup({ '/docs/a.md': '1', '/w/docs/a.md': '2' });
+    await s.tabs.openPaths(['/docs/a.md', '/w/docs/a.md']);
+    expect(s.tabs.list().map((t: TabInfo) => t.hint)).toEqual(['docs', 'w/docs']);
+  });
+
+  it('片方がいちばん上のフォルダにあるとき（/a.md と /docs/a.md）、もう片方は docs で、2 つは違う', async () => {
+    const s = setup({ '/a.md': '1', '/docs/a.md': '2' });
+    await s.tabs.openPaths(['/a.md', '/docs/a.md']);
+    const [top, docs] = s.tabs.list().map((t: TabInfo) => t.hint);
+    // いちばん上のフォルダの hint の文字（'' か '/' かなど）は指示書に無いので決めない
+    expect(docs).toBe('docs');
+    expect(top).not.toBe(docs);
+  });
+
+  it('フォルダの並びが同じ別のパス（区切りだけ違う）でも、止まらずに hint を返す', async () => {
+    // fileKey が別（別のファイルとして開く）だが、/ と \ の両方で区切るとフォルダの並びが同じになる
+    const s = setup({ '/w/x/a.md': '1', '/w\\x\\a.md': '2' });
+    await s.tabs.openPaths(['/w/x/a.md', '/w\\x\\a.md']);
+    expect(s.tabs.list()).toHaveLength(2);
+    const hints = s.tabs.list().map((t: TabInfo) => t.hint);
+    expect(hints.every((h: string | null) => typeof h === 'string')).toBe(true);
   });
 
   it('同じ名前のタブを閉じて 1 つになったら、null に戻る', async () => {
