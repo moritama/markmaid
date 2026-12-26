@@ -1,0 +1,481 @@
+{
+  "version": "0.3.0",
+  "commit": "bb90d10",
+  "options": [],
+  "results": [
+    {
+      "id": "C01",
+      "title": "起点の子孫で、ブランチが正しい",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C01b",
+      "title": "未コミットの変更が無い",
+      "status": "WARN",
+      "detail": "1 件（ほかの項目は途中の変更を見ている可能性があります）: ?? docs/dev/v0.3.0/COMPLETION_REPORT.md"
+    },
+    {
+      "id": "C02",
+      "title": "実装のコミットが tests/・設計メモを、設計のコミットが許可された場所の外を変えていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C03",
+      "title": "変更禁止の場所が変わっていない。キットのファイルがコミットされていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C04",
+      "title": "依存が、起点に single-instance を足したものと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C05",
+      "title": "ユーザー名・ローカルパス・秘密鍵らしい文字列が無い",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C06",
+      "title": "アプリの設定と権限が起点と同じで、フォルダ全体を許可していない（H4〜H6）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C07",
+      "title": "Tauri は src/platform/ だけ。CodeMirror・mermaid は import() で読む。HTML を入れる道が 1 つ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C08",
+      "title": "済んだタスクに、設計メモと「外部の事実」「目視確認」の節がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "K01",
+      "title": "リポジトリのキットが、元のキットと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-1",
+      "title": "最初は空の「無題」が 1 つ。開くと置き換わり、次からは増える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-2",
+      "title": "開いているファイルは、別の書き方のパスでも、そのタブへ移る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-3",
+      "title": "印が取れない別々のファイルを、同じとみなさない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-4",
+      "title": "開いても未保存を確かめず、前の文書がタブに残る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-5",
+      "title": "開けないファイルではタブを増やさず、残りは開く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-6",
+      "title": "閉じる。未保存なら確かめ、最後の 1 つなら空の「無題」に戻る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-7",
+      "title": "見ていない未保存のタブを閉じるときは、そのタブを出してから確かめる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-8",
+      "title": "ウィンドウを閉じるときは、未保存のタブを順に確かめ、キャンセルで止める",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-9",
+      "title": "別のタブで開いているファイルへは保存しない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-10",
+      "title": "モード・内容はタブごと。外での変更は、見ているタブだけ調べる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-11",
+      "title": "同じ名前には、見分けの付くフォルダ名を添える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-12",
+      "title": "重ねて開いても、同じファイルのタブは 1 つ。保存は、頼んだときのタブが対象",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-8",
+      "title": "アプリ全体: 起動で受けた 2 つがタブになり、画面・キー・メニューで切り替えと閉じるができる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-1",
+      "title": "タブの列は 2 つ以上で出る。未保存の印と、選んでいる印",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-2",
+      "title": "押すと切り替え、× と中ボタンで閉じる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-3",
+      "title": "キーの組み合わせ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-4",
+      "title": "本物のエディタで、取り消しの履歴がタブごとに残る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-5",
+      "title": "閉じたタブの履歴を忘れる。エディタは編集するまで読み込まない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-6",
+      "title": "編集の直後に切り替えても、前のタブの再描画が後から出ない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-7",
+      "title": "プレビューのスクロールの位置をタブごとに覚える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-1",
+      "title": "図を描き終える前から、そのタブの位置で見える（初めてなら先頭）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-2",
+      "title": "図を待つ間に動かした位置を、描き終わりで戻さない。離れても覚えている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-3",
+      "title": "図を待つ間に閲覧モードへ変えたら、描き終わってもエディタを出さない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-4",
+      "title": "編集モードのタブでは、図を待たずにエディタを出す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-5",
+      "title": "エディタを読み込めなければ失敗を伝え、後の描き終わりでも出さない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-6",
+      "title": "図が入ったときの、ブラウザの自動の位置合わせを止めている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-9",
+      "title": "アプリ全体: 前のフォルダが一覧に出て、押すとタブで開き、Ctrl+B で隠せて、覚える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-1",
+      "title": "フォルダが先、名前の順（数字は数として）。中身は広げたときに読む",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-2",
+      "title": "選ぶのを取り消したら、今のフォルダのまま。前のフォルダが無ければ出さない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-3",
+      "title": "読めないフォルダは一覧の中で知らせ、ほかは使える。多すぎるときも知らせる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-4",
+      "title": "読み直しで、広げたままの中身が新しくなる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-5",
+      "title": "遅れて届いた古い結果で上書きしない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-6",
+      "title": "幅と、出す・隠すの記憶",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-7",
+      "title": "一覧の画面。押すと広げる・開く。見ているファイルに印",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-8",
+      "title": "Mod+B",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T09-1",
+      "title": "中身が同じ読み直しで、行を作り直さず、外しもしない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T09-2",
+      "title": "行が増えても減っても、残る行は外さない。順番も正しい",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T09-3",
+      "title": "残した行の印が、新しい状態に変わる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-7",
+      "title": "アプリ全体: 押すと未保存になり、Ctrl+S でその 1 文字だけが書かれる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（ふつう）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（記号と番号）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（入れ子）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（引用）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（コードの中）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（間の空いた一覧）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（本文の角かっこ）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（HTML）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（見出しと表）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（日本語と絵文字）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "押した 1 つだけを、1 文字だけ書き換える（同じ行）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-2",
+      "title": "範囲の外・すでにその状態なら null",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-3",
+      "title": "印の無い呼び方では今までどおり。文書が印をまねても対象にしない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-4",
+      "title": "閲覧のときだけ押せる。断られたら元に戻す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-5",
+      "title": "受け取り手が無ければ、押せないまま",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-6",
+      "title": "エディタの中身もそろい、描き直さず、編集とも数えない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "R01",
+      "title": "Rust の file_key",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "R03",
+      "title": "Rust の list_folder",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "R06",
+      "title": "Rust の files_from_args",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S02",
+      "title": "macOS のメニューの Cmd+W が、ウィンドウではなくタブを閉じる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S03",
+      "title": "フォルダのコマンドが登録され、フォルダを Rust で選んでいる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S06",
+      "title": "Windows だけで、single-instance をほかのプラグインより先に登録している",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X01",
+      "title": "npm test",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X02",
+      "title": "npm run build",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X03",
+      "title": "cargo check --locked",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-1",
+      "title": "版が 0.3.0 でそろっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-2",
+      "title": "npm run build の最後に、軽さの検査を実行する",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-4",
+      "title": "今のビルドで、起動時の JS に CodeMirror と mermaid が無く、300 KB 以下",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-6",
+      "title": "README に要る項目がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C09",
+      "title": "完了報告書があり、書き残しが無く、テストの件数が集めた値と同じ",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}
