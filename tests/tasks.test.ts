@@ -74,6 +74,44 @@ const DOCS: [string, string, boolean[]][] = [
   ['CRLF の改行', '- [ ] a\r\n- [x] b\r\n\r\n> - [ ] c\r\n', [false, true, false]],
   ['タブで字下げ', '- [ ] a\n\t- [x] b\n', [false, true]],
   ['1 つだけ', '- [ ] ひとつ\n', [false]],
+  [
+    // テストレビューで足した: §5 の「数える」「数えない」をすべて 1 つの文書に混ぜたもの（期待は手で数えた）
+    '数えるものと数えないものを 1 つの文書に混ぜたもの',
+    [
+      '<input type="checkbox" checked>',
+      '',
+      '* [ ] s1',
+      '  1. [x] s2',
+      '     + [ ] s3',
+      '* [link](x) [ ]',
+      '',
+      '  [ ] 段落の続き',
+      '',
+      '* [X] s4',
+      '',
+      '```',
+      '- [x] コード',
+      '```',
+      '',
+      '> - [ ] q1',
+      '> - - [x] q2',
+      '>',
+      '> > 1. [ ] q3',
+      '',
+      '    - [ ] 字下げのコード',
+      '',
+      '+ - [ ] o1',
+      '+ 1. [x] o2 `- [ ] コードの文字`',
+      '',
+      '<input type="checkbox">',
+      '',
+      '3) [ ] n1',
+      '4) [x] n2 [ ] 後ろ',
+      '',
+    ].join('\n'),
+    // s1 s2 s3 s4 q1 q2 q3 o1 o2 n1 n2
+    [false, true, false, true, false, true, false, false, true, false, true],
+  ],
 ];
 
 describe('renderMarkdown の taskToken（§5）', () => {
@@ -88,6 +126,26 @@ describe('renderMarkdown の taskToken（§5）', () => {
       for (const input of dom(md).querySelectorAll<HTMLInputElement>('li input[type="checkbox"]')) {
         expect(input.disabled).toBe(true);
       }
+    }
+  });
+
+  it('taskToken を渡さない（options が無い・{}）ときの HTML は、今までの出力そのもの（属性と、後ろの空白も）', () => {
+    // テストレビューで足した: 期待は、T05 の前の renderMarkdown の出力を写したもの（相対比較だけでは、両方を同じに壊しても通るため）
+    const BEFORE: [string, string][] = [
+      [
+        '- [ ] a\n- [x] b\n',
+        '<ul>\n<li><input disabled="" type="checkbox"> a</li>\n<li><input checked="" disabled="" type="checkbox"> b</li>\n</ul>\n',
+      ],
+      ['1. [X] c\n', '<ol>\n<li><input checked="" disabled="" type="checkbox"> c</li>\n</ol>\n'],
+      [
+        '- [ ] a\n\n- [x] b\n',
+        '<ul>\n<li><p><input disabled="" type="checkbox"> a</p>\n</li>\n<li><p><input checked="" disabled="" type="checkbox"> b</p>\n</li>\n</ul>\n',
+      ],
+      ['> - [ ] q\n', '<blockquote>\n<ul>\n<li><input disabled="" type="checkbox"> q</li>\n</ul>\n</blockquote>\n'],
+    ];
+    for (const [md, html] of BEFORE) {
+      expect(renderMarkdown(md), JSON.stringify(md)).toBe(html);
+      expect(renderMarkdown(md, {}), JSON.stringify(md)).toBe(html);
     }
   });
 

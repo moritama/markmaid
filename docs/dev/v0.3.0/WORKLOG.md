@@ -203,3 +203,4 @@
   - 実装の前は、新しい 4 ファイルのうち 33 件が落ちる（`tests/tasks.test.ts` はモジュールが無くて全体が落ちる）。通るのは、今の動きのままでも成り立つ 2 件（初めは押せない、`onToggleTask` が無ければ押せない）。既存の 50 ファイルは通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール・関数・引数（`src/core/tasks`、`setTasksEnabled`、`sync`、`syncText`、`renderMarkdown` の 2 つ目の引数）だけ。
 - 外部の事実: marked 18.4.4 の既定のチェックボックスの出力（最後に空白）、`renderer` の上書きで `false` を返すと既定になること、`walkTokens` の順番（`node_modules` のソースと実行した結果、2026-12-26）。DOMPurify 3.5.2 の `ALLOW_DATA_ATTR` が既定で `true`（`node_modules` のソース）。`crypto.randomUUID` は安全なコンテキストだけ、`getRandomValues` はどこでも使える（MDN、2026-12-26）。
 - 未解決: HTML Standard のチェックボックスの activation behavior（Space で `change`）の原文は未読（§5 の記述と jsdom の結果に従った）。`.agy-out/t05-tmp/` は作業用の写しなので、消してよい。
+- テストレビューへの対応（2026-12-26）: 採用 2 件・却下 0 件。§5 の「数える」「数えない」をすべて混ぜた文書（手で数えた期待）を `DOCS` に足し、`taskToken` を渡さない（`options` が無い・`{}`）ときの HTML を T05 の前の出力と文字列で比べるテストを足した（`tests/tasks.test.ts`）。仮の実装で 48 件が通り、`npx tsc --noEmit` の誤りはまだ無いものだけ。
