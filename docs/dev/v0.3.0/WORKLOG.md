@@ -163,3 +163,15 @@
   - `index.html` と `src/ui/style.css` でツールバーに `#toggle-sidebar` と `#open-folder` を追加し、`.workspace` 内に `#sidebar`・`#sidebar-resizer`・`.content` を並べて、`[hidden]` で確実に非表示になる規則と変数ベースの色指定・狭い画面向けのツールバー調整を追加した。
   - `src/main.ts` で設定の読み書き（`localStorage` の例外を吸収）、フォルダ一覧との連携、`choose` 成功時の自動表示と `restore` 時の記憶状態維持、Pointer Events によるリサイズと `resize` 時の幅再調整、`focus` 時の `refresh`、初回 `sync()` 後の非同期 `restore()` 呼び出しをつないだ。
 - 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した。Vitest・ビルドは後続スクリプトで検証する。
+
+## T09 設計  (2026-12-26 17:26)
+- 変更ファイル: docs/dev/v0.3.0/design/T09.md（新規）, tests/folder-list-keep.test.ts（新規）
+- 判断したこと:
+  - 「同じ行」は `kind` と `relative` の組。`relative` が同じでも `kind` が替われば別の行として作り直す（ファイルの押下がフォルダの `onToggle` に化けないように）。同じキーが 2 つ渡されたら 2 つ目は新しい要素にする。残る行の並びが入れ替わって渡されたら（ふつうは起きない）、外さないことより並びの正しさを優先する。
+  - 「外さない」は、jsdom では `click()` に違いが出ないので、`MutationObserver` の `removedNodes` に、その要素も含む要素も無いことで見る。印・字下げ・名前の直し忘れは、「何回か描き直した後の見た目が、同じ引数で新しく 1 回描いたものと同じ」で確かめ、属性の書き方に頼らないようにした。
+  - 2,000 行は時間を測らず、外す・足すボタンの数（1 つ消え 1 つ増えたら 1・1、同じ中身なら 0・0）で確かめる。計算量（行ごとに全体を探さない）は設計メモの方針に書き、差分のレビューで見る。
+  - 実装の方針は「先に外す → `cursor` を使って前から入れる。残す行は `cursor` と同じなら進めるだけ」。作業用の仮の実装（コミットしない `.agy-out/scratch/t09/`。作業用の Vitest の設定で `src/ui/folder-list` を差し替えた）で、新しいテスト 23 件、`tests/folder-list.test.ts`、`tests/sidebar-*.test.ts`、総合チェックの T04・T09 の計 122 件が通った。
+  - わざと誤りを入れた仮の実装では、それぞれ落ちた: 残す行を毎回同じ場所に入れ直す（12 件）、`aria-current` を外し忘れる（3 件）、字下げを直さない（1 件）、並びが入れ替わったときに直さない（1 件）、増えた行を最後に足す（7 件）、同じキーの 2 つ目に同じ要素を使う（1 件）。
+  - 実装の前は、新しい 23 件中 11 件が「行を作り直している」ことで落ちる。`npx tsc --noEmit` は誤り無し（新しいモジュール・関数は無い）。既存のテストの期待値は変えていない。
+- 外部の事実: 親のある節を `insertBefore`・`append` すると一度外され、`MutationObserver` に記録される。`replaceChildren` は前の子をすべて外したと記録する — DOM Standard（`#concept-node-adopt`・`#concept-node-replace-all`）と jsdom 31.3.0 のソース（2026-12-26）。
+- 未解決: DOM Standard の本文は要約しか読めず、jsdom のソースと仮の実装の結果で確かめた。押している間に行が入れ替わると `click` が届かないことの仕様の原文（Pointer Events）は未確認（指示書の再現の記述に従い、テストの判定には使わない）。`.agy-out/scratch/t09/` は作業用の写しなので、消してよい。
