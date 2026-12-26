@@ -114,3 +114,11 @@
   - 実装の前は、`tests/folders-rust.test.ts` は `folders.rs` が無いのでコンパイルで落ち（63 件が飛ばされ、ファイルとして失敗）、`tests/folders-wiring.test.ts` は 15 件中 14 件が「まだ無い」ことで落ちる（通る 1 件は型だけの偽物）。`npx tsc --noEmit` の誤りは「`../src/ports/folders` が無い」の 1 件だけ。既存のテストの期待値は変えていない。
 - 外部の事実: `blocking_pick_folder` など — §7.1、`tauri-plugin-dialog` 2.9.0 `src/lib.rs`。`allow_file`・`is_allowed` とリンク — `tauri` 2.13.1 `src/scope/fs.rs`（crates.io のソース）。同期のコマンドはメインのスレッド、`async` と借用の引数 — https://v2.tauri.app/develop/calling-rust/（2026-12-26）。`app_config_dir` — `tauri` 2.13.1 `src/path/desktop.rs`。`DirEntry::file_type`・`canonicalize`・`components` — https://doc.rust-lang.org/std/（2026-12-26）。
 - 未解決: 相対のリンク（`inside.md -> a.md`）は、Tauri の `is_allowed` がプロセスの今のフォルダから見て比べるので、一覧に出ても読めないことがある（Tauri 側の動き。T04 で失敗を知らせる）。macOS の APFS で UTF-8 でない名前を作れないことは未確認（テストは作れたかどうかで分ける）。`.agy-out/ref/` は作業用の写しなので、消してよい。
+- テストレビューへの対応（2026-12-26）: 採用 4 件・却下 1 件（指摘 4 は、`.manage(` の書き方（採用）と、4 つとも `async fn`（却下）に分けて数えた）。
+  - `list_folder` で、最後の名前はふつうでも、途中に `.git`・`node_modules`・`.cache` があるか、外・`.git`・`node_modules` へのリンクの下にあるフォルダを断る 7 件を足した（`.git/inner`・`node_modules/pkg`・`sub/.cache/inner`・`sub/node_modules/inner`・`up/nested`・`g/inner`・`nm/pkg`）。
+  - root の親がリンクで、root 自身はふつうのフォルダ（`rootlink/sub`）の場合を、`list_folder`・`resolve_file` の 1 件ずつ足した。
+  - `tauriFolders` が `Folders` の形であることを、型検査で確かめるテストを足した（実行時には import しない）。
+  - `OpenFolder` の `.manage(` は、作り方を問わない形に緩めた（`.manage(` の中に直接書くか、`let` の変数を渡す）。`main.rs` には既に `.manage(PendingFiles::default())` があるので、`.manage(` と `OpenFolder` があるだけでは通さない。
+  - 4 つのコマンドの `async fn` は変えない（ファイルを読むコマンドをメインのスレッドで動かさない。理由は設計メモ）。
+  - 参考の実装（`.agy-out/ref/fake/`）で、2 つのテストファイルの 88 件が通った。わざと誤りを入れた仮の実装では、「`list_folder` で最後の名前だけを確かめる」で足した 6 件だけ（`up/nested` は root の中かの確かめで断るので落ちない）、「root 自身のリンクだけをたどる（`canonicalize` しない）」で足した 2 件だけが落ちた。
+  - 実装の前は、`tests/folders-rust.test.ts` はコンパイルで落ち（72 件が飛ばされる）、`tests/folders-wiring.test.ts` は 16 件中 14 件が落ちる（通る 2 件は型だけの偽物と、型だけの確かめ）。`npx tsc --noEmit` の誤りは「`../src/ports/folders` が無い」「`../src/platform/tauri-folders` が無い」の 2 件だけ。

@@ -128,7 +128,14 @@ describe('コマンド（§4.2、src-tauri/src/main.rs）', () => {
   });
 
   it('開いているフォルダは Rust が持つ（folders::OpenFolder を manage する）', () => {
-    expect(mainRs()).toMatch(/\.manage\s*\(\s*(?:folders::)?OpenFolder\s*::\s*default\s*\(\s*\)\s*\)/);
+    // 作り方（::default()・::new()・変数を通す など）は問わない。.manage( の中に直接 OpenFolder を書くか、
+    // OpenFolder で作った変数を .manage( に渡していればよい（テストレビューへの対応 4a）
+    const src = mainRs();
+    const direct = /\.manage\s*\(\s*(?:(?:crate::)?folders::)?OpenFolder\b/.test(src);
+    const viaVar = [...src.matchAll(/\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;]*)?=\s*(?:(?:crate::)?folders::)?OpenFolder\b/g)].some((m) =>
+      new RegExp(`\\.manage\\s*\\(\\s*${m[1]}\\s*\\)`).test(src),
+    );
+    expect(direct || viaVar, 'OpenFolder を .manage( に渡していない').toBe(true);
   });
 });
 
@@ -192,6 +199,13 @@ describe('画面側（§4.3）', () => {
     expect(src).toMatch(/export\s+const\s+tauriFolders\b/);
     expect(src).toMatch(/from\s*['"]@tauri-apps\/api\/core['"]/);
     for (const cmd of COMMANDS) invokeOf(src, cmd);
+  });
+
+  it('tauriFolders は Folders の形（§4.3「export const tauriFolders: Folders」。型検査で確かめる）', () => {
+    // 実行時には import しない（型だけ）。メソッドの名前・引数・戻り値の型が Folders と合わなければ、npx tsc --noEmit が失敗する
+    type Actual = (typeof import('../src/platform/tauri-folders'))['tauriFolders'];
+    const asFolders = (x: Actual): Folders => x;
+    expect(typeof asFolders).toBe('function');
   });
 
   it('list_folder・allow_folder_file には id と relative を渡し、choose_folder・restore_folder にはパスを渡さない', () => {

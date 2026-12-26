@@ -151,7 +151,7 @@ describe.skipIf(!canRun)('フォルダの読み取り（src-tauri/src/folders.rs
     box = path.join(realpathSync(work), 'box');
     root = at('root');
     mkdirSync(inRoot('sub', 'deep'), { recursive: true });
-    for (const d of ['.git', 'node_modules', 'sub/node_modules', 'sub/.cache', 'folder.md', 'スペース のある フォルダ', 'empty', 'many', 'exact', 'over', 'mixed']) {
+    for (const d of ['.git/inner', 'node_modules/pkg', 'sub/node_modules/inner', 'sub/.cache/inner', 'folder.md', 'スペース のある フォルダ', 'empty', 'many', 'exact', 'over', 'mixed']) {
       mkdirSync(inRoot(d), { recursive: true });
     }
     for (const f of [
@@ -175,7 +175,7 @@ describe.skipIf(!canRun)('フォルダの読み取り（src-tauri/src/folders.rs
     ]) {
       writeFileSync(inRoot(f), 'x');
     }
-    mkdirSync(at('outside'), { recursive: true });
+    mkdirSync(at('outside', 'nested'), { recursive: true });
     writeFileSync(at('out.md'), 'x');
     writeFileSync(at('outside', 'o.md'), 'x');
 
@@ -312,6 +312,16 @@ describe.skipIf(!canRun)('フォルダの読み取り（src-tauri/src/folders.rs
       expect(shown('', base)).toContainEqual(['inside.md', false]);
     });
 
+    it('root の親がリンクで、root 自身はふつうのフォルダでもよい。path は渡した root につなぐ', () => {
+      // rootlink → root なので、rootlink/sub は「親がリンク」のふつうのフォルダ（テストレビューへの対応 2）
+      const base = at('rootlink', 'sub');
+      expect(listOk('', base).entries.map((e) => [e.relative, e.path, e.isDir]).sort()).toEqual([
+        ['deep', `${base}/deep`, true],
+        ['e.md', `${base}/e.md`, false],
+      ]);
+      expect(listOk('deep', base).entries.map((e) => [e.relative, e.path])).toEqual([['deep/f.md', `${base}/deep/f.md`]]);
+    });
+
     it('root 自身が、名前が . で始まるフォルダの下にあってもよい（断るのは relative の中だけ）', () => {
       expect(shown('', at('.dot', 'r'))).toEqual([['z.md', false]]);
     });
@@ -334,6 +344,14 @@ describe.skipIf(!canRun)('フォルダの読み取り（src-tauri/src/folders.rs
       ['外のフォルダへのリンク', 'up'],
       ['.git へのリンク', 'g'],
       ['node_modules へのリンク', 'nm'],
+      // 最後の名前はふつうでも、途中に断るものがある場合（テストレビューへの対応 1）
+      ['.git の中のフォルダ', '.git/inner'],
+      ['node_modules の中のフォルダ', 'node_modules/pkg'],
+      ['途中の、名前が . で始まるフォルダの中のフォルダ', 'sub/.cache/inner'],
+      ['途中の node_modules の中のフォルダ', 'sub/node_modules/inner'],
+      ['外のフォルダへのリンクの下のフォルダ', 'up/nested'],
+      ['.git へのリンクの下のフォルダ', 'g/inner'],
+      ['node_modules へのリンクの下のフォルダ', 'nm/pkg'],
     ])('%s（%s）は Err', (_name, rel) => {
       const r = list(rel);
       expect(r.ok).toBe(false);
@@ -437,6 +455,12 @@ describe.skipIf(!canRun)('フォルダの読み取り（src-tauri/src/folders.rs
 
     it('root 自身がリンクの下にあっても、渡した root につないで返す', () => {
       expect(resolve('sub/e.md', at('rootlink'))).toBe(`${at('rootlink')}/sub/e.md`);
+    });
+
+    it('root の親がリンクで、root 自身はふつうのフォルダでも、渡した root につないで返す', () => {
+      const base = at('rootlink', 'sub');
+      expect(resolve('e.md', base)).toBe(`${base}/e.md`);
+      expect(resolve('deep/f.md', base)).toBe(`${base}/deep/f.md`);
     });
 
     it.each([
