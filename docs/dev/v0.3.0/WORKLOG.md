@@ -188,3 +188,18 @@
   - 残った行の更新（`applyRow`）では `textContent`、`paddingLeft`、`aria-expanded`、`aria-current` を比較して変更時のみ更新・削除（`removeAttribute`）し、初期描画時と同一の属性状態になるようにした。同じ `kind:relative` が重複した場合は 2 つ目以降に新しいボタンを作成する。
   - フォーカス復元の対象要素が残存・非移動であれば `document.activeElement` がそのまま保たれるため、`document.activeElement !== focusTarget` のときだけ `focus()` を呼ぶようにした。
 - 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した。Vitest・ビルドは後続スクリプトで検証する。
+
+## T05 設計  (2026-12-26 17:49)
+- 変更ファイル: docs/dev/v0.3.0/design/T05.md（新規）, tests/tasks.test.ts（新規）, tests/preview-tasks.test.ts（新規）, tests/tasks-sync.test.ts（新規）, tests/tasks-wiring.test.ts（新規）
+- 判断したこと:
+  - `toggleTask` の番号は、`renderMarkdown(…, { taskToken })` が付ける `data-task` の番号と突き合わせて確かめる。§5 に挙がる書き方の 16 の文書の、すべての番号・付け外しの両方と、決まった種の乱数で作った 60 の文書で、「`null`」か「1 文字だけ違い、目当ての 1 つだけが変わった」のどちらかであることを見る。§5 の書き方だけの文書では `null` にしない。
+  - 文書に書かれた `<input>` の「押せない」は `disabled` とした。プレビューは、描くたびに `crypto.getRandomValues` で印（`taskToken`）を作り直し、今の印の無い `input` を常に `disabled` にする。文書が前の値を写しても押せないことをテストにした。
+  - 「位置を確かめられない」場合は、`main.ts` を動かすテストで、`src/core/tasks` の `toggleTask` だけを `null` を返すよう差し替えて起こす（§5 のつなぎの文どおり）。
+  - 「描き直さない」は、要素が同じであること・子の追加と削除が無いこと・偽の mermaid の `run` の回数で見る。`main.ts` では `shownText` を `tabs.edit` の前に変える必要がある（設計メモの注意に書いた）。
+  - `Workspace.syncText` は、エディタを読み込む前でも、後で出す中身をそろえる（そうしないと、読み込む前に押してから編集モードにすると古い中身が出る）。エディタの `sync` は違うところだけを、履歴に残る変更で変え、`onChange` を呼ばない。
+  - 保存の確かめは、ファイルの偽物をバイト列のまま覚え、BOM 付き CRLF のファイルが 1 バイトだけ変わることで見る。
+  - 作業用の仮の実装（コミットしない `.agy-out/t05-tmp/`。作業用の Vitest の設定で `src/core/tasks`・`markdown`、`src/ui/preview`・`workspace`・`editor`、`src/main` を差し替えた）で、新しい 80 件、総合チェックの T05 の 17 件、既存の 54 ファイル 1229 件（新しいものを含む）が通った。仮の実装に対して、テストの写しの型検査も誤り無し。
+  - わざと誤りを入れた 15 の仮の実装（確かめずに返す、戻さない、印を使い回す、描き直す、押せる状態を一度だけ決める、エディタを読み込む前の中身を変えない、履歴を捨てる、`click` でも受ける、エディタをそろえない、文書の `<input>` を押せる、`sync` で `onChange` を呼ぶ、全体を置き換える、知らせない、大文字の `X` にする、押したら描き直す）は、どれも 1 件以上落ちた。
+  - 実装の前は、新しい 4 ファイルのうち 33 件が落ちる（`tests/tasks.test.ts` はモジュールが無くて全体が落ちる）。通るのは、今の動きのままでも成り立つ 2 件（初めは押せない、`onToggleTask` が無ければ押せない）。既存の 50 ファイルは通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール・関数・引数（`src/core/tasks`、`setTasksEnabled`、`sync`、`syncText`、`renderMarkdown` の 2 つ目の引数）だけ。
+- 外部の事実: marked 18.4.4 の既定のチェックボックスの出力（最後に空白）、`renderer` の上書きで `false` を返すと既定になること、`walkTokens` の順番（`node_modules` のソースと実行した結果、2026-12-26）。DOMPurify 3.5.2 の `ALLOW_DATA_ATTR` が既定で `true`（`node_modules` のソース）。`crypto.randomUUID` は安全なコンテキストだけ、`getRandomValues` はどこでも使える（MDN、2026-12-26）。
+- 未解決: HTML Standard のチェックボックスの activation behavior（Space で `change`）の原文は未読（§5 の記述と jsdom の結果に従った）。`.agy-out/t05-tmp/` は作業用の写しなので、消してよい。
