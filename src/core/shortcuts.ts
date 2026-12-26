@@ -33,6 +33,24 @@ export function shortcutFor(e: KeyInput, isMac: boolean): Shortcut | null {
   }
 }
 
+/** タブ操作のショートカット種別。 */
+export type TabKey = 'close-tab' | 'next-tab' | 'previous-tab';
+
+/**
+ * タブ操作のキー入力を判定する。
+ * macOS の Cmd+W はネイティブメニューが受けるため null を返す。
+ */
+export function tabKeyFor(e: KeyInput, isMac: boolean): TabKey | null {
+  if (e.isComposing || e.altKey) return null;
+  if (e.key === 'Tab' && e.ctrlKey && !e.metaKey) {
+    return e.shiftKey ? 'previous-tab' : 'next-tab';
+  }
+  if (!isMac && e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'w') {
+    return 'close-tab';
+  }
+  return null;
+}
+
 /**
  * キー入力が閲覧モードの検索ショートカット（Mod+F）に一致するかを判定する。
  * 修飾キー（Shift / Alt）の併用や IME 変換中は false を返す。

@@ -65,3 +65,13 @@
   - `workspace-tabs` の「読み込みを待つ間」の 2 件を、`loadEditor` が呼ばれてから 2 回目の `showTab` を呼ぶ形に直した（前の形では、待つ間の切り替えを通っていなかった）。
   - `tabs-wiring` の「読み込みを待つ間に別のタブへ移っていたら…」を、`createEditor` が呼ばれたことを待たない形に直した（H12 で許している、エディタを作らない実装を落としていた）。エディタのモジュールを先に読み込み、処理を流しきってから確かめる。`vi.mock` の factory は `vi.resetModules` の後に作り直されないことを試しのテストで確かめた（試しのテストは消した）。
   - 実装の前は、足した・直したテストも、実装が無いことで落ちる。`npx tsc --noEmit` の誤りは、まだ無いものだけ。仮の実装は手元に無いので、足したテストが設計メモの実装で通ることは実行しては確かめていない（流れをたどって確かめた）。
+
+## T02 実装  (2026-12-26 10:12)
+- 変更ファイル: src/ui/tab-bar.ts, src/core/shortcuts.ts, src/ui/workspace.ts, src/ui/editor.ts, src/platform/tauri-menu.ts, src/main.ts, index.html, src/ui/style.css, src-tauri/src/main.rs
+- 判断したこと:
+  - `src/ui/tab-bar.ts` の `createTabBar` はコンテナ `#tab-bar` に 1 回だけ `click`・`auxclick`・`mousedown`（Windows WebView2 での中ボタン自動スクロール抑止）の受け手を付け、`render` で要素を組み立てて見ているタブの要素に `scrollIntoView?.({ block: 'nearest', inline: 'nearest' })` を呼ぶ形にした。文字と属性はすべて `textContent` と `setAttribute` で設定した。
+  - `src/ui/editor.ts` は `EditorState` をタブごとに保持し、`freshDoc` で生成直後の状態と `forget` 後の状態を区別して、閉じたタブの履歴が残らないようにした。`setText` も `view.setState` を使って履歴を破棄しつつ `.cm-editor` を 1 つに保った。
+  - `src/ui/workspace.ts` は `showTab` の先頭で `render.cancel()` を呼び、`generation` と `restored` により古い `showTab` のスクロール・表示の遅れ上書きと、描画未完了で離れたタブのスクロール位置上書きを防いだ。
+  - `src/main.ts` は `createSession` を `createTabs` に置き換え、`checkExternal` に `recheck` フラグを設けて確認中のタブ切り替え後に再確認できるようにした。エディタ読み込み失敗時は同じタブが編集モードのままのときだけ閲覧モードへ戻して知らせる。
+  - `src-tauri/src/main.rs` の `macos_menu` から `close_window` を 2 か所とも外し、「ファイル」に「タブを閉じる」（`CmdOrCtrl+W`）を追加して `markmaid://close-tab` を `emit` するようにした。
+- 未解決: `npx tsc --noEmit` はサンドボックス制限（exit code 255）により未実行のため、後続スクリプトの型検査・テスト・ビルド・`cargo check` で検証する。

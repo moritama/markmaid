@@ -114,11 +114,13 @@ fn main() {
         });
 
     // macOS の既定の「終了」は、閉じる前の確かめを通らずに終わる。
-    // 終了だけを「窓を閉じる」操作に置き換えたメニューにする
+    // 「タブを閉じる」（Cmd+W）を画面へ送り、終了は「窓を閉じる」操作として受ける
     #[cfg(target_os = "macos")]
     let builder = builder.menu(macos_menu).on_menu_event(|app, event| {
         if event.id() == QUIT_ID {
             request_quit(app);
+        } else if event.id() == CLOSE_TAB_ID {
+            let _ = app.emit(CLOSE_TAB_EVENT, ());
         }
     });
 
@@ -141,6 +143,10 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 const QUIT_ID: &str = "markmaid-quit";
+#[cfg(target_os = "macos")]
+const CLOSE_TAB_ID: &str = "markmaid-close-tab";
+#[cfg(target_os = "macos")]
+const CLOSE_TAB_EVENT: &str = "markmaid://close-tab";
 
 /// 既定のメニューと同じ項目で、終了だけを自分の項目にしたもの
 #[cfg(target_os = "macos")]
@@ -163,12 +169,8 @@ fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tau
             &quit,
         ],
     )?;
-    let file = Submenu::with_items(
-        app,
-        "ファイル",
-        true,
-        &[&PredefinedMenuItem::close_window(app, None)?],
-    )?;
+    let close_tab = MenuItem::with_id(app, CLOSE_TAB_ID, "タブを閉じる", true, Some("CmdOrCtrl+W"))?;
+    let file = Submenu::with_items(app, "ファイル", true, &[&close_tab])?;
     let edit = Submenu::with_items(
         app,
         "編集",
@@ -196,8 +198,6 @@ fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tau
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::close_window(app, None)?,
         ],
     )?;
     Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window])
