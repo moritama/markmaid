@@ -43,3 +43,18 @@
   - `save` と `checkExternalChange` は呼び出し時点のアクティブタブを変数に保持してから `serial` に積む形にした。
   - `src-tauri/src/paths.rs` の `file_key` と `src-tauri/src/main.rs` の `file_key` コマンド、`src/platform/tauri-file-key.ts` の `tauriFileKey` は設計メモのとおり実装した。
 - 未解決: `npx tsc --noEmit` はサンドボックス制限（exit code 255）により未実行のため、後続スクリプトの型検査・テスト・ビルドで検証する。
+
+## T02 設計  (2026-12-26 09:58)
+- 変更ファイル: docs/dev/v0.3.0/design/T02.md, tests/tab-bar.test.ts, tests/shortcuts-tabs.test.ts, tests/workspace-tabs.test.ts, tests/editor-tabs.test.ts, tests/tabs-wiring.test.ts, tests/tabs-static.test.ts
+- 判断したこと:
+  - `main.ts` のつなぎは、`index.html` と `main.ts` を本物のまま動かし、`src/platform/` の部品だけを今の export 名の偽物に差し替えて確かめる（`tests/app-version.test.ts` と同じやり方）。エディタは本物の CodeMirror で、取り消しは Mod+Z のキーで行う。テストを 1 件ずつ独立させるため、`main.ts` が `window`・`document` に付けた受け手を、試験の後に外す。
+  - 2 秒ごとの外での変更の確かめは、偽のタイマーにせず `setInterval` を差し替えて、試験の中で呼ぶ。偽のタイマーでは `vi.waitFor` が待つたびに時間を進め、見ていないタブの確かめが知らないうちに動いて、テストが誤った理由で通った（わざと誤りを入れた仮の実装で気づいた）。
+  - 「待っている間に別のタブへ移っていたら、そのタブのモードを変えない」の「そのタブ」は、移った先のタブと解釈した。元のタブは編集モードのまま残るので、戻ったときに `showTab(…, 'edit')` が失敗したら閲覧モードに戻して知らせる、とした（エディタの無い編集モードを出さない）。
+  - スクロールの位置は、描き終える前に離れたタブの分を上書きしないこととした（Ctrl+Tab を押し続けると、前のタブの位置で上書きされる）。
+  - 閲覧モードのタブへすぐ移ったときにエディタを読み込むかは、どちらでもよいとした（H12 と今の `setMode` の動きの両方を許す）。最初に「読み込む」ことを求めていたテストを、仮の実装を書いていて書きすぎと気づき、直した。
+  - 中ボタンは、× の上でも 1 回だけ閉じる。`.tab-hint` は `.tab-label` の中に置く。`.tab-label`・`.tab-close` は `<button>`。
+  - `main.ts` の `forgetTab` の呼び出しと `.preview-pane` を `scroller` に渡すことは、`id` を使い回さないので動きからは見えず、ソースの文字で確かめる。
+  - 書いたテストが満たせることを、コミットされない仮の実装（作業用の場所）で確かめた: 新しい 6 ファイルの 98 件、総合チェックの T02 の 8 件、関係する今のテスト（workspace・editor・app-version・find-wiring・find-bar・preview・preview-find・shortcuts・shortcuts-find・tabs・session）が通り、`tests/` を含めた型検査も通った。わざと誤りを入れた仮の実装（スクロールの位置を古い `showTab` が戻す、履歴をタブごとに取っておかない、失敗の後に移った先のモードを変える、切り替えで外での変更を調べない、エラーの文を消さない・検索欄を閉じない）では、それぞれ落ちた。
+  - 実装の前は、6 ファイルとも「関数・モジュール・要素が無い」ことで落ちる（74 件が落ち、`tab-bar.test.ts` はファイルごと読み込めない。前から通る 9 件は今の動きを守るもの）。`npx tsc --noEmit` の誤りは、`tabKeyFor`・`src/ui/tab-bar`・`EditorHandle.show`／`forget`・`Workspace.showTab`／`forgetTab`・`WorkspaceDeps.scroller` が無いことだけ。
+- 外部の事実: `MenuItem::with_id`・`Submenu::with_items`・`Builder::on_menu_event`・`MenuId` の比べ方・`Emitter::emit` — https://docs.rs/tauri/2.13.1/tauri/（2026-12-26）。`listen` の形 — `node_modules/@tauri-apps/api/event.d.ts`（2.13.0）。`EditorState.create`・`view.setState`・`EditorViewConfig.state` — `node_modules/@codemirror/{state,view}`（6.7.6・6.44.4）。`auxclick`・`MouseEvent.button`・`scrollIntoView` — MDN（2026-12-26）。`vi.waitFor` は偽のタイマーの時間を進める — https://vitest.dev/api/vi.html#vi-waitfor（2026-12-26）。
+- 未解決: `auxclick` の Safari での対応（18.2 から）を原文で確かめられなかった。古い macOS では中ボタンで閉じられないかもしれない（朝の目視で確かめる。閉じられないだけで内容は失わない）。
