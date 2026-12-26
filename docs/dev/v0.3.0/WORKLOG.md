@@ -58,3 +58,10 @@
   - 実装の前は、6 ファイルとも「関数・モジュール・要素が無い」ことで落ちる（74 件が落ち、`tab-bar.test.ts` はファイルごと読み込めない。前から通る 9 件は今の動きを守るもの）。`npx tsc --noEmit` の誤りは、`tabKeyFor`・`src/ui/tab-bar`・`EditorHandle.show`／`forget`・`Workspace.showTab`／`forgetTab`・`WorkspaceDeps.scroller` が無いことだけ。
 - 外部の事実: `MenuItem::with_id`・`Submenu::with_items`・`Builder::on_menu_event`・`MenuId` の比べ方・`Emitter::emit` — https://docs.rs/tauri/2.13.1/tauri/（2026-12-26）。`listen` の形 — `node_modules/@tauri-apps/api/event.d.ts`（2.13.0）。`EditorState.create`・`view.setState`・`EditorViewConfig.state` — `node_modules/@codemirror/{state,view}`（6.7.6・6.44.4）。`auxclick`・`MouseEvent.button`・`scrollIntoView` — MDN（2026-12-26）。`vi.waitFor` は偽のタイマーの時間を進める — https://vitest.dev/api/vi.html#vi-waitfor（2026-12-26）。
 - 未解決: `auxclick` の Safari での対応（18.2 から）を原文で確かめられなかった。古い macOS では中ボタンで閉じられないかもしれない（朝の目視で確かめる。閉じられないだけで内容は失わない）。
+- テストレビューへの対応（2026-12-26 10:05）: 採用 5 件・却下 0 件。
+  - 閲覧モードのタブどうしで切り替えると、検索欄を閉じずに新しい内容で探し直すテストを足した（`tabs-wiring`）。
+  - Ctrl+S で見ているタブだけを保存し、● が消えるテストを足した（`tabs-wiring`）。
+  - 見ているタブを `forget` してから別のタブを `show` しても、閉じたタブの状態を取っておかないテストを足した（`editor-tabs`）。
+  - `workspace-tabs` の「読み込みを待つ間」の 2 件を、`loadEditor` が呼ばれてから 2 回目の `showTab` を呼ぶ形に直した（前の形では、待つ間の切り替えを通っていなかった）。
+  - `tabs-wiring` の「読み込みを待つ間に別のタブへ移っていたら…」を、`createEditor` が呼ばれたことを待たない形に直した（H12 で許している、エディタを作らない実装を落としていた）。エディタのモジュールを先に読み込み、処理を流しきってから確かめる。`vi.mock` の factory は `vi.resetModules` の後に作り直されないことを試しのテストで確かめた（試しのテストは消した）。
+  - 実装の前は、足した・直したテストも、実装が無いことで落ちる。`npx tsc --noEmit` の誤りは、まだ無いものだけ。仮の実装は手元に無いので、足したテストが設計メモの実装で通ることは実行しては確かめていない（流れをたどって確かめた）。

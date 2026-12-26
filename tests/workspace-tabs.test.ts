@@ -88,6 +88,15 @@ const setup = (opts: Options = {}) => {
   return { pane, editors, only, loadEditor, update, onEdit, ws, scroller: scroller ?? document.createElement('div') };
 };
 
+/**
+ * エディタの読み込み（loadEditor）が呼ばれるまで、待っている処理を流す。
+ * 編集モードの showTab は、プレビューを描いた後か前にエディタの読み込みを始める。始まらなければ失敗にする
+ */
+const loadStarted = async (loadEditor: { mock: { calls: unknown[] } }): Promise<void> => {
+  for (let i = 0; i < 50 && loadEditor.mock.calls.length === 0; i += 1) await Promise.resolve();
+  expect(loadEditor.mock.calls.length).toBeGreaterThan(0);
+};
+
 /** 描いた内容（呼ばれた順） */
 const renders = (update: { mock: { calls: [string][] } }): string[] => update.mock.calls.map((c) => c[0]);
 
@@ -295,13 +304,15 @@ describe('forgetTab（§3.4「閉じたタブの履歴とスクロールの位�
 describe('エディタの読み込みを待つ間の切り替え（終わる順番）', () => {
   it('編集モードのタブでエディタを待つ間に閲覧モードのタブへ移ると、読み込み後もエディタを出さず、中身は新しいタブのもの', async () => {
     const gate = deferred<void>();
-    const { ws, pane, editors } = setup({
+    const { ws, pane, editors, loadEditor } = setup({
       loadEditor: async (create) => {
         await gate.promise;
         return create;
       },
     });
     const first = ws.showTab(1, 'a', 'edit');
+    // エディタの読み込みが始まってから（待っている間に）移る
+    await loadStarted(loadEditor);
     await ws.showTab(2, 'b', 'view');
     gate.resolve();
     await first;
@@ -329,12 +340,16 @@ describe('エディタの読み込みを待つ間の切り替え（終わる順�
       },
     });
     const first = ws.showTab(1, 'a', 'edit');
+    // エディタの読み込みが始まってから（待っている間に）移る
+    await loadStarted(loadEditor);
     const second = ws.showTab(2, 'b', 'edit');
     gate.resolve();
     await Promise.all([first, second]);
     expect(pane.hidden).toBe(false);
     expect(editors).toHaveLength(1);
     expect(editors[0]!.text).toBe('b');
+    // エディタに最後に知らせたタブは 2（show があれば）
+    if (editors[0]!.shows.length > 0) expect(editors[0]!.shows.at(-1)).toEqual([2, 'b']);
     expect(loadEditor).toHaveBeenCalledTimes(1);
   });
 

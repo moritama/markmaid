@@ -575,6 +575,54 @@ describe('検索欄（§3.6「編集モードのタブに切り替えたら検�
     previousTab();
     await until(() => pressed() === 'true' && hidden($('#find-bar')), 'a に移ると検索欄が閉じる');
   });
+
+  it('閲覧モードのタブに移ると、検索欄は開いたまま、新しいタブの内容で探し直す', async () => {
+    // §3.6「閲覧モードなら、検索欄は新しい内容で探し直す（今の onRender）」
+    await start({ '/d/a.md': '# あ\n\nりんご と りんご', '/d/b.md': '# い\n\nりんご' });
+    await launch(['/d/a.md', '/d/b.md'], 'い');
+    key({ key: 'f', ctrlKey: true });
+    await until(() => !hidden($('#find-bar')), '検索欄を開く');
+    const input = $<HTMLInputElement>('#find-bar input');
+    input.value = 'りんご';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const hits = (): number => all('#preview mark.find-hit').length;
+    const count = (): string => $('#find-bar .find-count').textContent ?? '';
+    await until(() => hits() === 1 && count() === '1 / 1', 'b で 1 件見つかる');
+
+    labelOf('a.md').click();
+    await until(() => h1() === 'あ' && hits() === 2 && count() === '1 / 2', 'a に移ると、a の内容で探し直す');
+    expect(hidden($('#find-bar'))).toBe(false);
+    expect(input.value).toBe('りんご');
+
+    nextTab();
+    await until(() => h1() === 'い' && hits() === 1 && count() === '1 / 1', 'b に戻ると、b の内容で探し直す');
+    expect(hidden($('#find-bar'))).toBe(false);
+  });
+});
+
+describe('保存（§6 T02「main.ts の session を tabs に置き換える」、§3.6）', () => {
+  it('Ctrl+S（Mod+S）で、見ているタブだけを保存し、● が消える', async () => {
+    await start(AB);
+    await launch(['/d/a.md', '/d/b.md'], 'い');
+    labelOf('a.md').click();
+    await until(() => h1() === 'あ', 'a を出す');
+    await toEditMode();
+    typeAtEnd('!');
+    await until(() => (labelOf('a.md').textContent ?? '').includes('●') && title().includes('●'), 'a が未保存になる');
+    nextTab();
+    await until(() => h1() === 'い', 'b を出す');
+    await toEditMode();
+    typeAtEnd('?');
+    await until(() => (labelOf('b.md').textContent ?? '').includes('●'), 'b が未保存になる');
+
+    key({ key: 's', ctrlKey: true });
+    await until(() => h.files.get('/d/b.md') === '# い?', 'b を書く');
+    await until(() => !(labelOf('b.md').textContent ?? '').includes('●') && !title().includes('●'), 'b の ● が消える');
+    // 見ていない a は保存しない
+    expect(h.files.get('/d/a.md')).toBe('# あ');
+    expect(labelOf('a.md').textContent).toContain('●');
+    expect(h.asked).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------- うまくいかない場合
@@ -615,11 +663,15 @@ describe('エディタを読み込めないとき（§3.6、§6 T02「エディ�
     labelOf('a.md').click();
     await until(() => h1() === 'あ', 'a を出す');
     await settle();
+    // エディタのモジュールを先に読み込んでおき、main.ts の import() がすぐ終わるようにする。
+    // 閲覧モードのタブへ移った後にエディタを作らない実装（H12）でも、作って失敗する実装でも、下の settle の間に決着する
+    await import('../src/ui/editor');
     h.editorFails = true;
     // 「編集」を押した直後（読み込みの途中）に b へ移る
     $('#toggle-mode').click();
     nextTab();
-    await until(() => h1() === 'い' && h.editorAttempts > 0, 'b を出し、読み込みに失敗する');
+    await until(() => h1() === 'い', 'b を出す');
+    await settle();
     await settle();
     expect(pressed()).toBe('false');
     expect(hidden(editorPane())).toBe(true);

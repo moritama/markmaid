@@ -136,6 +136,23 @@ describe('createEditor の show・forget', () => {
     expect(docOf(parent)).toBe('b');
   });
 
+  it('見ているタブを forget してから別のタブを show しても、閉じたタブの状態を取っておかない', () => {
+    // main.ts で見ているタブを閉じると、forgetTab(閉じたタブ) → showTab(次のタブ) の順になる（レビューの指摘）
+    const parent = mount();
+    const ed = tabAware(createEditor(parent, 'a', () => {}));
+    ed.show(1, 'a');
+    typeAtEnd(parent, '1');
+    ed.forget(1);
+    ed.show(2, 'b');
+    expect(docOf(parent)).toBe('b');
+    pressUndo(parent);
+    expect(docOf(parent)).toBe('b');
+    // 同じ id・同じ中身で出し直しても、閉じる前の履歴は戻らない
+    ed.show(1, 'a1');
+    pressUndo(parent);
+    expect(docOf(parent)).toBe('a1');
+  });
+
   it('setText は今までどおり、履歴を残さずに中身を差し替える', () => {
     const parent = mount();
     const ed = createEditor(parent, 'a', () => {});
