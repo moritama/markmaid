@@ -34,3 +34,12 @@
   - `file-key-wiring.test.ts` で、`canonicalize` をファイル全体ではなく `#[cfg(not(unix))]` の `file_key` の中で探すようにした（今ある `resolve_image` の分で通ってしまうため）。`#[cfg(unix)]` の側は `.dev()`・`.ino()` を確かめる。
   - 作業用の仮の実装で `tabs.test.ts` 71 件が通り、仮の `paths.rs` に同じ抜き出しを当てて通ることを確かめた。実装の前は新しいテストも落ちる。`npx tsc --noEmit` の誤りは `Cannot find module '../src/core/tabs'` だけ。
   - 未解決: いちばん上のフォルダのファイルの `hint` の文字（`''` など）と、同じ名前が 3 つ以上のときに段数を全員でそろえるかは、指示書に無いので決めていない（T02 の画面で人が見る）。
+
+## T01 実装  (2026-12-26 09:28)
+- 変更ファイル: src/core/session.ts, src/core/tabs.ts, src/platform/tauri-file-key.ts, src-tauri/src/paths.rs, src-tauri/src/main.rs
+- 判断したこと:
+  - `src/core/tabs.ts` の `createTabs` は、開く操作のたびに新しいセッションを作成して `openPath` を呼び、配列へ組み込む前の初期化中の `onChange` 通知を抑止して、配列更新・アクティブタブ切り替え後に `deps.onChange()` を呼ぶ形にした。
+  - `computeHints` は同じ名前かつ `path !== null` のタブ群ごとに末尾 `k` 個（`k = 1..maxLen`）で衝突しない最短のフォルダ並びを選び、全フォルダが一致する場合は `dirs.join('/')` を返して停止しないようにした。
+  - `save` と `checkExternalChange` は呼び出し時点のアクティブタブを変数に保持してから `serial` に積む形にした。
+  - `src-tauri/src/paths.rs` の `file_key` と `src-tauri/src/main.rs` の `file_key` コマンド、`src/platform/tauri-file-key.ts` の `tauriFileKey` は設計メモのとおり実装した。
+- 未解決: `npx tsc --noEmit` はサンドボックス制限（exit code 255）により未実行のため、後続スクリプトの型検査・テスト・ビルドで検証する。

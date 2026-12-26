@@ -66,6 +66,16 @@ async fn read_image(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// 同じファイルの見分けに使う印。開くことを許したファイル（fs プラグインの範囲）だけに答える
+#[tauri::command]
+async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
+    let path = PathBuf::from(path);
+    if !app.fs_scope().is_allowed(&path) {
+        return None;
+    }
+    paths::file_key(&path)
+}
+
 fn main() {
     #[cfg(windows)]
     if tauri::webview_version().is_err() {
@@ -78,7 +88,7 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .manage(PendingFiles::default())
-        .invoke_handler(tauri::generate_handler![read_image, take_opened_files])
+        .invoke_handler(tauri::generate_handler![read_image, take_opened_files, file_key])
         .setup(|app| {
             if let Some(arg) = std::env::args_os().nth(1) {
                 let path = PathBuf::from(arg);

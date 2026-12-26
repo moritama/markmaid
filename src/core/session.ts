@@ -41,12 +41,12 @@ export interface Session {
 const OPENABLE_EXT_RE = /\.(md|markdown|txt)$/i;
 
 /** パスからファイル名（末尾の要素）を取り出す。区切り文字は / と \ の両方に対応する。 */
-function fileNameOf(path: string): string {
+export function fileNameOf(path: string): string {
   return path.split(/[/\\]/).pop() ?? path;
 }
 
 /** 開ける拡張子（.md / .markdown / .txt、大小文字不問）かどうかを判定する。 */
-function isOpenablePath(path: string): boolean {
+export function isOpenablePath(path: string): boolean {
   return OPENABLE_EXT_RE.test(fileNameOf(path));
 }
 

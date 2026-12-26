@@ -38,3 +38,19 @@ pub fn resolve_image(document: &Path, relative: &str) -> Option<PathBuf> {
     }
     Some(target)
 }
+
+/// 同じファイルなら同じ文字列。無いファイルは None。
+/// Unix では device:inode（リンク・大文字小文字の違いをたどった先の実体）
+#[cfg(unix)]
+pub fn file_key(path: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    Some(format!("{}:{}", meta.dev(), meta.ino()))
+}
+
+/// それ以外（Windows）では、canonicalize した文字列
+#[cfg(not(unix))]
+pub fn file_key(path: &Path) -> Option<String> {
+    let real = std::fs::canonicalize(path).ok()?;
+    real.to_str().map(str::to_string)
+}
