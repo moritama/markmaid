@@ -1,12 +1,14 @@
 // リリース版の Windows で、余分なコンソールの窓を出さない
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod folders;
 mod paths;
 
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
 
 /// 画像の上限（20 MB = 20 * 1024 * 1024 バイト）
@@ -66,7 +68,7 @@ async fn read_image(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// 同じファイルの見分けに使う印。開くことを許したファイル（fs プラグインの範囲）だけに答える
+/// 開くことを許したファイル（fs プラグインの範囲）だけに答える
 #[tauri::command]
 async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
     let path = PathBuf::from(path);
@@ -74,6 +76,120 @@ async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
         return None;
     }
     paths::file_key(&path)
+}
+
+const FOLDER_FILE: &str = "folder.json";
+
+/// 画面に返すフォルダ情報
+#[derive(serde::Serialize)]
+struct FolderInfo {
+    id: u64,
+    name: String,
+}
+
+/// 画面に返す一覧の 1 項目
+#[derive(serde::Serialize)]
+struct FolderEntryDto {
+    name: String,
+    relative: String,
+    path: String,
+    kind: &'static str,
+}
+
+/// 画面に返すフォルダ一覧の結果
+#[derive(serde::Serialize)]
+struct FolderListing {
+    entries: Vec<FolderEntryDto>,
+    truncated: bool,
+}
+
+fn folder_file(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join(FOLDER_FILE))
+}
+
+/// 開いたフォルダを覚え、画面に返す形にする。パスが UTF-8 でなければ None
+fn open_folder(app: &tauri::AppHandle, root: PathBuf) -> Option<FolderInfo> {
+    root.to_str()?;
+    let name = folders::folder_name(&root);
+    let id = app.state::<folders::OpenFolder>().open(root);
+    Some(FolderInfo { id, name })
+}
+
+/// OS のダイアログでフォルダを選び、設定ファイルへ保存して開く
+#[tauri::command]
+async fn choose_folder(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<Option<FolderInfo>, String> {
+    let Some(picked) = app.dialog().file().set_parent(&window).blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let root = picked.simplified().into_path().map_err(|e| e.to_string())?;
+    let Some(text) = root.to_str().map(str::to_string) else {
+        return Err("このフォルダは開けません".into());
+    };
+    if let Some(file) = folder_file(&app) {
+        if let Some(parent) = file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let payload = serde_json::json!({ "path": text }).to_string();
+        let _ = std::fs::write(&file, payload);
+    }
+    open_folder(&app, root)
+        .map(Some)
+        .ok_or_else(|| "このフォルダは開けません".into())
+}
+
+/// 前回開いていたフォルダを設定ファイルから復元する
+#[tauri::command]
+async fn restore_folder(app: tauri::AppHandle) -> Option<FolderInfo> {
+    let file = folder_file(&app)?;
+    let raw = std::fs::read_to_string(file).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let text = value.get("path")?.as_str()?;
+    let root = PathBuf::from(text);
+    if !root.is_absolute() || !root.is_dir() {
+        return None;
+    }
+    open_folder(&app, root)
+}
+
+/// 指定されたフォルダの 1 段分の一覧を返す
+#[tauri::command]
+async fn list_folder(
+    app: tauri::AppHandle,
+    id: u64,
+    relative: String,
+) -> Result<FolderListing, String> {
+    let root = app.state::<folders::OpenFolder>().root(id)?;
+    let (list, truncated) = folders::list_folder(&root, &relative)?;
+    let entries = list
+        .into_iter()
+        .filter_map(|entry| {
+            let path = entry.path.to_str()?.to_string();
+            Some(FolderEntryDto {
+                name: entry.name,
+                relative: entry.relative,
+                path,
+                kind: if entry.is_dir { "folder" } else { "file" },
+            })
+        })
+        .collect();
+    Ok(FolderListing { entries, truncated })
+}
+
+/// 開けるファイルであることを確かめた上で、1 件だけ fs スコープに許可してパスを返す
+#[tauri::command]
+async fn allow_folder_file(
+    app: tauri::AppHandle,
+    id: u64,
+    relative: String,
+) -> Result<String, String> {
+    let root = app.state::<folders::OpenFolder>().root(id)?;
+    let path = folders::resolve_file(&root, &relative).ok_or("開けないファイルです")?;
+    let text = path.to_str().ok_or("開けないファイルです")?.to_string();
+    app.fs_scope().allow_file(&path).map_err(|e| e.to_string())?;
+    Ok(text)
 }
 
 fn main() {
@@ -88,7 +204,16 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .manage(PendingFiles::default())
-        .invoke_handler(tauri::generate_handler![read_image, take_opened_files, file_key])
+        .manage(folders::OpenFolder::default())
+        .invoke_handler(tauri::generate_handler![
+            read_image,
+            take_opened_files,
+            file_key,
+            choose_folder,
+            restore_folder,
+            list_folder,
+            allow_folder_file
+        ])
         .setup(|app| {
             if let Some(arg) = std::env::args_os().nth(1) {
                 let path = PathBuf::from(arg);

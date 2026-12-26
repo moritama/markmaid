@@ -122,3 +122,13 @@
   - 4 つのコマンドの `async fn` は変えない（ファイルを読むコマンドをメインのスレッドで動かさない。理由は設計メモ）。
   - 参考の実装（`.agy-out/ref/fake/`）で、2 つのテストファイルの 88 件が通った。わざと誤りを入れた仮の実装では、「`list_folder` で最後の名前だけを確かめる」で足した 6 件だけ（`up/nested` は root の中かの確かめで断るので落ちない）、「root 自身のリンクだけをたどる（`canonicalize` しない）」で足した 2 件だけが落ちた。
   - 実装の前は、`tests/folders-rust.test.ts` はコンパイルで落ち（72 件が飛ばされる）、`tests/folders-wiring.test.ts` は 16 件中 14 件が落ちる（通る 2 件は型だけの偽物と、型だけの確かめ）。`npx tsc --noEmit` の誤りは「`../src/ports/folders` が無い」「`../src/platform/tauri-folders` が無い」の 2 件だけ。
+
+## T03 実装  (2026-12-26 14:53)
+- 変更ファイル: src-tauri/src/folders.rs, src-tauri/src/main.rs, src/ports/folders.ts, src/platform/tauri-folders.ts
+- 判断したこと:
+  - `src-tauri/src/folders.rs` は標準ライブラリのみで実装し、`segments` で `/` 分割と `Path::components()` による 1 セグメント `Component::Normal` 検証（Windows での `\` 区切りや `C:` プレフィックスの遮断を含む）を行い、`inside` で `canonicalize()` 後の実体が `root_real` の内側かつ途中にドット始まりや `node_modules` を含まないことを確かめる形にした。
+  - `resolve_file` は実体ではなく `root` に各セグメントを `push` してつないだパスを返すようにし、`list_folder` の `path` と揃えた。
+  - `OpenFolder` は `Mutex<(u64, Option<PathBuf>)>` とし、Mutex 毒化時も `into_inner()` で回復してパニックしないようにした。
+  - `src-tauri/src/main.rs` では 4 つのコマンドをすべて `async fn`（借用引数なし）で追加し、`choose_folder` で `folder.json` への保存に失敗してもフォルダ自体は開くようにした。
+  - `src/ports/folders.ts` と `src/platform/tauri-folders.ts` を設計メモどおり実装した。
+- 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した（`npx tsc --noEmit` はサンドボックス制限により exit code 255）。Vitest・ビルド・`cargo check` は後続スクリプトで検証する。
