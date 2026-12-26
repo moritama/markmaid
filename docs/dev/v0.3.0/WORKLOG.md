@@ -16,3 +16,15 @@
 ```
 
 ---
+
+## T01 設計  (2026-12-26 09:17)
+- 変更ファイル: docs/dev/v0.3.0/design/T01.md, tests/tabs.test.ts, tests/file-key-rust.test.ts, tests/file-key-wiring.test.ts
+- 判断したこと:
+  - タブごとに `createSession` を 1 つ持ち、開くたびに新しいセッションで開く（今のセッションで開くと未保存の確かめが出るため）。「別のタブで開いているファイルへは保存しない」は、タブごとに `pickSavePath` を包んで確かめる形にした（`SessionDeps`・`FileAccess` に項目を足さずに済む）。
+  - 対象外の拡張子の「まとめて 1 回」の知らせには、対象外のファイル名をすべて入れることにした（v0.2.0 のドロップの知らせと同じく、どれが開かなかったか分かるように）。
+  - 見ていない未保存のタブを閉じた後に、どのタブを見るか、3 つ以上が同じ名前のときの `hint` のそろえ方は、指示書に無いのでテストしない。
+  - `main.rs` のコマンドと `tauriFileKey` は、Tauri を動かさずには試せないので、ソースの文字で確かめるテストにした（`tests/launch-config.test.ts` と同じやり方）。
+  - 書いたテストが満たせることを、コミットされない仮の実装（作業用の場所）で確かめた: `tabs.test.ts` 65 件、`file-key-rust.test.ts` 9 件が通り、型検査も通った。`fileKey` の `null` どうしを同じにする誤りと、開くを直列にしない誤りを入れると、それぞれ 3 件が落ちた。
+  - 実装の前は 3 ファイルとも、「`src/core/tabs` が無い」「`file_key` が無い」「コマンドが無い」で落ちることを確かめた。`npx tsc --noEmit` の誤りは `Cannot find module '../src/core/tabs'` だけ。
+- 外部の事実: `MetadataExt::dev`・`ino` — https://doc.rust-lang.org/std/os/unix/fs/trait.MetadataExt.html（2026-12-26）。`fs::metadata` はリンクをたどる — https://doc.rust-lang.org/std/fs/fn.metadata.html（2026-12-26）。`fs::canonicalize` — https://doc.rust-lang.org/std/fs/fn.canonicalize.html（2026-12-26）。コマンドの引数名・戻り値・登録・async の制約 — https://v2.tauri.app/develop/calling-rust/（2026-12-26）。`fs_scope().is_allowed` は既存の `read_image` と同じ形（docs.rs は 404）。
+- 未解決: Windows の `canonicalize` が大文字小文字だけ違うパスを同じ文字列にそろえるかは未確認（Windows の実機で人が確かめる。そろわなくても内容は失わない）。`Option` の `None` が JS で `null` になることは Tauri の文書に無く未確認（`tauriFileKey` は `?? null` と `catch` で `null` に倒す）。
