@@ -132,3 +132,18 @@
   - `src-tauri/src/main.rs` では 4 つのコマンドをすべて `async fn`（借用引数なし）で追加し、`choose_folder` で `folder.json` への保存に失敗してもフォルダ自体は開くようにした。
   - `src/ports/folders.ts` と `src/platform/tauri-folders.ts` を設計メモどおり実装した。
 - 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した（`npx tsc --noEmit` はサンドボックス制限により exit code 255）。Vitest・ビルド・`cargo check` は後続スクリプトで検証する。
+
+## T04 設計  (2026-12-26 15:12)
+- 変更ファイル: docs/dev/v0.3.0/design/T04.md, tests/folder-tree.test.ts（新規）, tests/folder-list.test.ts（新規）, tests/sidebar-layout.test.ts（新規）, tests/sidebar-wiring.test.ts（新規）, tests/sidebar-static.test.ts（新規）
+- 判断したこと:
+  - `refresh` で読むのは、一番上の段と、一番上から広げたフォルダだけをたどって届くフォルダ（閉じたフォルダの中は見えないので読まない）とした。
+  - 「フォルダを開いたら出す」は `choose` のときだけとし、`restore` では覚えた `visible` に従う（「隠した状態を次の起動でも覚えている」と両立させるため）。
+  - `restore` と `choose` が重なったら、後から始めた「開く」を優先する。取り消し（`null`）は何も替えない。`tree.choose()` の失敗は投げ直し、`main.ts` が `.status` で知らせる。
+  - 幅は `#sidebar` の `style.width` に px で入れ、境目は Pointer Events（`pointerdown` は境目、`pointermove`・`pointerup` は `window`）で受ける、と決めた（テストが見るため）。`localStorage` に書くのは離したとき。
+  - 知らせる場所は、テストでは `.status` か `notify` のどちらでもよいことにした（文言と場所は仕様に無い）。
+  - 件数と順番: 0・1・複数件の中身、同じフォルダの重ね読みを届く順の両方、別のフォルダに替えた後に前の結果が新しい一番上の段の前・後に届く場合、`restore` の結果と一覧のどちらが後に届く場合を分けた。
+  - 設計メモの方針の仮の実装（コミットしない作業用の場所 `.agy-out/scratch/t04/`。新しいモジュールと `main.ts` だけを、作業用の Vitest の設定で差し替えた）で、新しい 5 ファイルの 158 件中 156 件と、総合チェックの T04 の 9 件、`tests/tabs-wiring.test.ts`・`tests/app-version.test.ts` が通った。通らない 2 件は `main.ts` の import の文字を見るもので、仮の `main.ts` が作業用の場所から本物を import しているため（実装では `./platform/…` になる）。`main.ts` の import の正規表現は、今の `main.ts` で別に確かめた。
+  - わざと誤りを入れた仮の実装では、それぞれ落ちた: 同じフォルダの古い結果を捨てない（3 件）、前のフォルダの結果を捨てずに残す（1 件。初めは見つけられなかったので、新しいフォルダの同じ名前のフォルダを広げる確かめを足した）、`restore` が後に届いて選んだフォルダを上書きする（1 件）、許可の失敗で読み直さない（2 件）、隠しても境目を出す（2 件）、`restore` を最初の表示の前に呼ぶ（1 件）、`focus` で読み直さない（1 件）、描き直しでフォーカスを戻さない（3 件）、`.sidebar` の `display` に `[hidden]` が無い・一覧の色をじかに書く（各 1 件）。
+  - 実装の前は、`folder-tree`・`folder-list`・`sidebar-layout` はモジュールが無いのでファイルごと落ち、`sidebar-wiring` は 36 件中 35 件、`sidebar-static` は 13 件中 9 件が「まだ無い」ことで落ちる。通るものは、今の動きを守るもの（開いていなければ `focus` で読まない、今の要素が残る、`on…` 属性が無い、`tauri-launch`・`tauri-window` から今の関数だけ）と、一覧の規則がまだ無いので空で通る色の確かめ。`npx tsc --noEmit` の誤りは、`src/core/folder-tree`・`src/ui/folder-list`・`src/core/sidebar-layout` が無いことと、`isSidebarKey` が無いことだけ。仮のモジュールに向けた型検査（`rootDirs`）でも、テストに型の誤りが無いことを確かめた。既存のテストの期待値は変えていない。
+- 外部の事実: `Intl.Collator` の `numeric`・`sensitivity` — MDN（2026-12-26）。`hidden` の既定の `display: none` は作者の CSS で上書きされる、`localStorage`・`setItem` の例外 — WHATWG HTML（2026-12-26）。`invoke` は `async` で reject になる — `@tauri-apps/api` 2.13.0 の `core.js`。jsdom 31.3.0 の `PointerEvent`・`setPointerCapture` — `node_modules/jsdom`。
+- 未解決: Pointer Events 仕様の `setPointerCapture` の例外の一覧は、原文を確かめられなかった（要約だけ）。`try` で囲み、`window` で受けるので、つかめなくても動く。Rust の `restore_folder` は呼ばれると今の `id` を 1 増やすので、`restore` の返事が `choose` より後に Rust に届くと、選んだフォルダの `id` が古くなり、一覧を読むと「古い id」の知らせが出る（起動の直後にダイアログで選び終えるより `restore` の方が先に終わるので、起きにくい。起きても選び直せば直る。画面側では、選んだ方を残す）。`.agy-out/scratch/t04/` は作業用の写しなので、消してよい。
