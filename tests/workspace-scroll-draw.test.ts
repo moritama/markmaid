@@ -159,6 +159,7 @@ const LONG: Doc = { body: 5000, full: 5000 }; // 図が無い長い文書
 const DIAGRAM: Doc = { body: 5000, full: 6000 }; // 図がある長い文書（本文だけでも長い）
 const SHORT_BODY: Doc = { body: 800, full: 3000 }; // 図があり、図が入るまでは短い文書
 const OTHER: Doc = { body: 5000, full: 5000 };
+const TINY: Doc = { body: 200, full: 200 }; // 図が無い短い文書（長い文書の位置まで届かない）
 
 const modes: Mode[] = ['view', 'edit'];
 
@@ -191,6 +192,37 @@ describe('うまくいく場合: 図を描き終える前から、そのタブ�
     s.finishLast();
     await p;
     expect(s.scroller.scrollTop).toBe(2000);
+  });
+
+  // テストレビューの指摘で追加。離れるタブの位置は update の前に読み、新しいタブの位置は update の後に合わせる（設計メモ「仕様の解釈」）。
+  // 短い文書（届く最大 200）と長い文書の間を往復する。
+  // - 離れる位置を update の後に読むと、短い文書の高さで 200 に収められた値を覚えてしまう
+  // - 戻る位置を update の前に合わせると、前の短い文書の高さで 200 に収められ、描き終わる前に 2000 にならない
+  it.each(modes)('長い文書と短い文書を往復しても（%s モード）、図を描き終える前から前の位置（update の前に読み、後に合わせる）', async (mode) => {
+    const s = setup({ diagram: DIAGRAM, tiny: TINY });
+    await s.shown(1, 'diagram', mode);
+    s.scroller.scrollTop = 2000;
+    await s.shown(2, 'tiny', mode);
+    expect(s.scroller.scrollTop).toBe(0);
+    s.scroller.scrollTop = 150;
+    for (let round = 0; round < 2; round += 1) {
+      // 短い文書 → 長い文書
+      const toLong = s.ws.showTab(1, 'diagram', mode);
+      await settle();
+      expect(s.draws.at(-1)!.finished).toBe(false);
+      expect(s.scroller.scrollTop).toBe(2000);
+      s.finishLast();
+      await toLong;
+      expect(s.scroller.scrollTop).toBe(2000);
+      // 長い文書 → 短い文書
+      const toShort = s.ws.showTab(2, 'tiny', mode);
+      await settle();
+      expect(s.draws.at(-1)!.finished).toBe(false);
+      expect(s.scroller.scrollTop).toBe(150);
+      s.finishLast();
+      await toShort;
+      expect(s.scroller.scrollTop).toBe(150);
+    }
   });
 
   it('本文だけでは届かない位置は、描き終わったら（動かしていなければ）合わせ直す', async () => {
