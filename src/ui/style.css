@@ -141,7 +141,7 @@ body {
   border-right: 1px solid var(--line);
 }
 .editor-pane[hidden] { display: none; }
-.preview-pane { overflow: auto; }
+.preview-pane { overflow: auto; overflow-anchor: none; }
 @media (max-width: 640px) { .preview { padding: 1rem 0.75rem 2rem; } }
 .preview { max-width: 52rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; overflow-wrap: anywhere; }
 .preview h1, .preview h2 { border-bottom: 1px solid var(--line); padding-bottom: 0.3em; }

@@ -51,8 +51,8 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
   let pending = false;
   let tabId: number | null = null;
   let generation = 0;
-  // スクロール位置を戻し終えたタブ ID（描画中に離れたタブの位置を上書きしないために使う）
-  let restored: number | null = null;
+  // 今のタブで図などの描き終わりを待っている間の目標位置と、実際に適用された scrollTop（描き終わったら null）
+  let aim: { target: number; applied: number } | null = null;
   const scrolls = new Map<number, number>();
 
   const render = debounce(() => {
@@ -120,10 +120,13 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
       render.cancel();
       pending = false;
       const gen = ++generation;
-      if (deps.scroller && tabId !== null && restored === tabId) {
-        scrolls.set(tabId, deps.scroller.scrollTop);
+      const sc = deps.scroller;
+      // update を呼ぶ前に離れるタブのスクロール位置を保存する（呼ぶと新しい本文の高さで値が丸められるため）
+      if (sc && tabId !== null) {
+        const now = sc.scrollTop;
+        scrolls.set(tabId, aim !== null && now === aim.applied ? aim.target : now);
       }
-      restored = null;
+      aim = null;
       tabId = id;
       text = nextText;
       wanted = mode;
@@ -134,15 +137,24 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
       }
       if (mode === 'view') editorPane.hidden = true;
 
-      await deps.preview.update(nextText);
-      // プレビュー描画を待つ間に別のタブへ切り替わった場合はスクロールや表示を更新しない
-      if (gen !== generation) return;
-
-      if (deps.scroller) {
-        deps.scroller.scrollTop = scrolls.get(id) ?? 0;
-        restored = id;
+      // 本文は同期的に挿入されるため、図の描き終わりを待たずにスクロール位置とエディタ表示を適用する
+      const drawing = deps.preview.update(nextText);
+      if (sc) {
+        const target = scrolls.get(id) ?? 0;
+        sc.scrollTop = target;
+        aim = { target, applied: sc.scrollTop };
       }
-      if (mode === 'edit') await setMode('edit');
+      const editing = mode === 'edit' ? setMode('edit') : Promise.resolve();
+
+      await Promise.all([
+        drawing.then(() => {
+          // 待機中に別タブへ切り替わっていたら古い処理でスクロールを上書きしない
+          if (gen !== generation || !sc || aim === null) return;
+          if (sc.scrollTop === aim.applied) sc.scrollTop = aim.target;
+          aim = null;
+        }),
+        editing,
+      ]);
     },
 
     forgetTab(id: number): void {
