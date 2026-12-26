@@ -179,3 +179,12 @@
   - 「広げてから閉じる」「閉じてから広げる」で、2 回目の後に変化の記録を捨てていたため、2 回目で行を作り直す実装でも通っていた。1 回目の直後から記録を集め、2 回目・3 回目の両方で外されず同じ要素（`toBe`・`isConnected`）であることを確かめる形にした。
   - 印（`aria-current`・`aria-expanded`）や字下げ・名前が変わる行も、同じ要素のまま外されないことを、「aria-expanded・aria-current・フォルダの名前が変わる」と「何回か描き直した後の見た目は…」で確かめるようにした。
   - 実装の前は 23 件中 14 件が落ちる（前は 11 件）。`npx tsc --noEmit` は誤り無し。作業用の仮の実装（`.agy-out/t09-tmp/`・`.agy-out/src/`。コミットしない写しなので、消してよい）で、新しい 23 件と `tests/folder-list.test.ts` の 19 件が通った。既存のテストの期待値は変えていない。
+
+## T09 実装  (2026-12-26 17:33)
+- 変更ファイル: src/ui/folder-list.ts
+- 判断したこと:
+  - `createFolderList` 内に前回描画した行要素を `kind:relative` で保持する `rowEls`（`Map`）を持たせ、各描画の計算量が O(行数) になるようにした。
+  - `render` の先頭で残すべき行要素（`rowEls` に登録された先頭の要素かつ次の `rows` に同じ `kind:relative` が存在するもの）以外の `root.childNodes`（ヘッダ・知らせ・消えた行・`kind` が替わった行・テキスト等）を先に `remove()` で外し、残る行要素の相対順序を保ったまま `cursor` を進めることで、順序が保たれている残存行を一度も DOM から外さず（`insertBefore` で動かさず）に増えた行・ヘッダ・知らせだけを適切な位置へ挿入できるようにした。
+  - 残った行の更新（`applyRow`）では `textContent`、`paddingLeft`、`aria-expanded`、`aria-current` を比較して変更時のみ更新・削除（`removeAttribute`）し、初期描画時と同一の属性状態になるようにした。同じ `kind:relative` が重複した場合は 2 つ目以降に新しいボタンを作成する。
+  - フォーカス復元の対象要素が残存・非移動であれば `document.activeElement` がそのまま保たれるため、`document.activeElement !== focusTarget` のときだけ `focus()` を呼ぶようにした。
+- 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した。Vitest・ビルドは後続スクリプトで検証する。
