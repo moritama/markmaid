@@ -254,3 +254,12 @@
   - 「複数タブ」「フォルダ一覧」は、機能そのものとして挙げた形だけを落とし、「フォルダ一覧からの新規作成」のような H14 の説明は許した。「対応していません」と同じ行は、総合チェック T07-6 に合わせて、形を問わず落とすままにした。
   - チェックの「保存」が「自動保存」で通らないようにした。
   - 結果: 84 件中 27 件が落ちる（実装の前なので期待どおり）。`npx tsc --noEmit` で誤りは出なかった。
+
+## T07 実装  (2026-12-26 19:07)
+- 変更ファイル: README.md, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock
+- 判断したこと:
+  - 版の更新は設計メモの指定箇所（`package.json` の `version`、`package-lock.json` の先頭と `packages[""]`、`src-tauri/Cargo.toml` の `[package]`、`src-tauri/Cargo.lock` の `markmaid`）のみを直接編集し、依存関係や他の項目は変更しなかった（`tauri.conf.json` は `../package.json` 参照のため変更なし）。
+  - `README.md` は従来の節構成や「配布物の開き方」「.md を Markmaid で開く設定」「開発」を残しつつ、タブ（開く・切り替え・閉じ方・Windows と macOS での追加開き）、未保存の確認（タブ閉じ・ウィンドウ閉じ／終了時のみで別ファイルを開いても出ないこと）、フォルダの一覧（開き方・隠し方・`.md`/`.markdown` のみ・起動時の復元）、チェックボックス（閲覧モードでの操作と保存まで変わらないこと）、キーの表の 3 行（macOS の Ctrl+Tab・Cmd+W・Cmd+B と Windows の Ctrl+Tab・Ctrl+W・Ctrl+B）、および H14 に沿った「できないこと」の項目を実実装に合わせて更新した。
+  - `src/`・`scripts/check-bundle.mjs`・`tests/`・`src-tauri/capabilities/`・`src-tauri/tauri.conf.json` は変更していない。
+- 外部の事実: なし
+- 未解決: `npx tsc --noEmit` はサンドボックス制限（exit code 255）により未実行のため、後続スクリプトの型検査・テスト・ビルド（`scripts/check-bundle.mjs` を含む）で検証する（T07 では TypeScript ソースは変更していない）。
