@@ -100,3 +100,17 @@
   - 編集モード時の `setMode('edit')` を図の描き終わりを待たずに開始し、`Promise.all` で描画完了処理と並行して待つ形にすることで、エディタ読み込み失敗時も描画完了を待たず即座にエラーが返るようにした。また、描画完了時の再位置合わせは `gen === generation` かつ `sc.scrollTop === aim.applied` の場合のみ行うようにした。
   - `src/ui/style.css` の `.preview-pane` 規則に `overflow-anchor: none;` を追加した。
 - 未解決: `npx tsc --noEmit` はサンドボックス制限（exit code 255）により未実行のため、後続スクリプトの型検査・テスト・ビルドで検証する。
+
+## T03 設計  (2026-12-26 14:42)
+- 変更ファイル: docs/dev/v0.3.0/design/T03.md, tests/folders-rust.test.ts（新規）, tests/folders-wiring.test.ts（新規）
+- 判断したこと:
+  - 「古い `id` はエラー」を Tauri なしで試せるよう、開いているフォルダと番号を持つ `OpenFolder`（`open`・`root`）と、`name` を作る `folder_name` を `folders.rs` に置く設計にした（指示書の固定の形は変えず、足すだけ）。
+  - `folders.rs` の判定は、`tests/paths-rust.test.ts` と同じく `paths.rs`・`folders.rs` を単独で `rustc` にかけ、結果を 1 行 1 つの JSON で出す小さな main で確かめる。`main.rs` のコマンド・登録・ダイアログと、画面側の `tauri-folders.ts` は、ソースの文字を読んで確かめる（`src/platform/` を import しない）。
+  - `.git`・`.hidden.md`・`node_modules` を指すリンクは、安全側に読んで、出さない・読まない・返さない（リンクの実体の、root から見た場所の途中を確かめる）。root より上の場所（`.dot/r` を root にする）は見ない。
+  - `resolve_file` は、実体ではなく `root` につないだパスを返す（`list_folder` の `path` とそろえる）。リンクのパスを `allow_file` しても読めることは、Tauri 2.13.1 の `scope/fs.rs` で確かめた。
+  - 件数の境目: 出す件数 N に対して (min(N, 2000), N > 2000)。ちょうど 2,000（出さないもの 600 件を混ぜる）、ファイル 1,999 ＋ フォルダ 1、2,001、0、1 を分けた。
+  - Windows の `sub\..\..`・`C:` を断る道（`Path::components()` で 1 つの名前か確かめる）は macOS では試せないので、設計メモの「実装の担当への注意」に書いた。差分のレビューで見る。
+  - 設計メモの方針の仮の実装（コミットしない作業用の場所 `.agy-out/ref/`）で、`tests/folders-rust.test.ts` の 63 件と、総合チェックの R03（`scripts/dev/checks/rust.rs`）が通った。`main.rs`・ports・platform の仮の形で `tests/folders-wiring.test.ts` の 15 件が通った（Rust のコマンドの仮の形は `cargo check` していない）。わざと誤りを入れた仮の実装（リンクの先を確かめない／2,000 件で 1 つ早く止める）では、それぞれ 9 件・3 件が落ちた。
+  - 実装の前は、`tests/folders-rust.test.ts` は `folders.rs` が無いのでコンパイルで落ち（63 件が飛ばされ、ファイルとして失敗）、`tests/folders-wiring.test.ts` は 15 件中 14 件が「まだ無い」ことで落ちる（通る 1 件は型だけの偽物）。`npx tsc --noEmit` の誤りは「`../src/ports/folders` が無い」の 1 件だけ。既存のテストの期待値は変えていない。
+- 外部の事実: `blocking_pick_folder` など — §7.1、`tauri-plugin-dialog` 2.9.0 `src/lib.rs`。`allow_file`・`is_allowed` とリンク — `tauri` 2.13.1 `src/scope/fs.rs`（crates.io のソース）。同期のコマンドはメインのスレッド、`async` と借用の引数 — https://v2.tauri.app/develop/calling-rust/（2026-12-26）。`app_config_dir` — `tauri` 2.13.1 `src/path/desktop.rs`。`DirEntry::file_type`・`canonicalize`・`components` — https://doc.rust-lang.org/std/（2026-12-26）。
+- 未解決: 相対のリンク（`inside.md -> a.md`）は、Tauri の `is_allowed` がプロセスの今のフォルダから見て比べるので、一覧に出ても読めないことがある（Tauri 側の動き。T04 で失敗を知らせる）。macOS の APFS で UTF-8 でない名前を作れないことは未確認（テストは作れたかどうかで分ける）。`.agy-out/ref/` は作業用の写しなので、消してよい。
