@@ -152,3 +152,14 @@
   - 「隠していても、フォルダを開いたら出し…」の起動の待ち方を、行が出るのを待つ形から、「一覧」ボタンが出るのを待つ形に替えた（隠している間に行を描くことは仕様に無い）。期待値は変えていない。
   - 一覧を出した後の `resize` で、幅を新しい最大に収め直すテスト（600: 340px、420: 160px）を足した（§4.5、§6 T04 (6)）。
   - 実装の前は `tests/sidebar-wiring.test.ts` の 38 件中 37 件が落ちる。作業用の仮の実装では 38 件が通り、わざと誤りを入れると足した 2 件がそれぞれ落ちた。`npx tsc --noEmit` の誤りは、まだ無いモジュール・関数だけ。
+
+## T04 実装  (2026-12-26 15:25)
+- 変更ファイル: src/core/folder-tree.ts（新規）, src/core/sidebar-layout.ts（新規）, src/core/shortcuts.ts, src/ui/folder-list.ts（新規）, index.html, src/ui/style.css, src/main.ts
+- 判断したこと:
+  - `src/core/folder-tree.ts` ではフォルダの世代番号・依頼順の番号・開く操作の番号を持ち、古い読み取り結果や遅れて届いた `restore` が新しいフォルダ選択を上書きしないようにした。並び替えには `Intl.Collator('ja', { numeric: true, sensitivity: 'base' })` を用い、フォルダを先・ファイルを後に並べた。`refresh` ではルートと見えている展開済みフォルダのみを並列で読み直す。
+  - `src/core/sidebar-layout.ts` に `clampSidebarWidth` と `parseSidebarPrefs` を実装し、`NaN` や壊れた JSON・型違いの項目に対して既定値（`visible: true`, `width: 240`）へ安全にフォールバックし、余分なプロパティを返さないようにした。
+  - `src/core/shortcuts.ts` に `isSidebarKey`（macOS は Cmd+B、Windows は Ctrl+B、Shift・Alt・変換中は `false`）を追加した。
+  - `src/ui/folder-list.ts` はルート要素に 1 回だけ `click` リスナーを登録し、テキストはすべて `textContent` で設定した。再描画前のフォーカスが一覧内の行ボタンにあれば同じ `kind` と `relative` のボタンへフォーカスを戻すようにした。
+  - `index.html` と `src/ui/style.css` でツールバーに `#toggle-sidebar` と `#open-folder` を追加し、`.workspace` 内に `#sidebar`・`#sidebar-resizer`・`.content` を並べて、`[hidden]` で確実に非表示になる規則と変数ベースの色指定・狭い画面向けのツールバー調整を追加した。
+  - `src/main.ts` で設定の読み書き（`localStorage` の例外を吸収）、フォルダ一覧との連携、`choose` 成功時の自動表示と `restore` 時の記憶状態維持、Pointer Events によるリサイズと `resize` 時の幅再調整、`focus` 時の `refresh`、初回 `sync()` 後の非同期 `restore()` 呼び出しをつないだ。
+- 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した。Vitest・ビルドは後続スクリプトで検証する。

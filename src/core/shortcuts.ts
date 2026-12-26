@@ -60,3 +60,13 @@ export function isFindKey(e: KeyInput, isMac: boolean): boolean {
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   return mod && e.key.toLowerCase() === 'f';
 }
+
+/**
+ * キー入力がフォルダ一覧の表示切り替えショートカット（Mod+B）に一致するかを判定する。
+ * 修飾キー（Shift / Alt）の併用や IME 変換中は false を返す。
+ */
+export function isSidebarKey(e: KeyInput, isMac: boolean): boolean {
+  if (e.isComposing || e.shiftKey || e.altKey) return false;
+  const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return mod && e.key.toLowerCase() === 'b';
+}

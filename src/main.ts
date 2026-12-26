@@ -1,10 +1,13 @@
+import { createFolderTree } from './core/folder-tree';
 import { windowTitle } from './core/session';
-import { isFindKey, shortcutFor, tabKeyFor } from './core/shortcuts';
+import { isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
+import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
 import { createTabs } from './core/tabs';
 import { appVersion } from './platform/tauri-app-info';
 import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
 import { tauriFileKey } from './platform/tauri-file-key';
+import { tauriFolders } from './platform/tauri-folders';
 import { createTauriImageLoader } from './platform/tauri-images';
 import { onOpenFiles } from './platform/tauri-launch';
 import { tauriLinkOpener } from './platform/tauri-link-opener';
@@ -12,6 +15,7 @@ import { onCloseTab } from './platform/tauri-menu';
 import { tauriPrompts } from './platform/tauri-prompts';
 import { createTauriWindow } from './platform/tauri-window';
 import { createFindBar, createFinder } from './ui/find';
+import { createFolderList } from './ui/folder-list';
 import { attachLinkHandler } from './ui/links';
 import { createPreview } from './ui/preview';
 import { createTabBar } from './ui/tab-bar';
@@ -24,6 +28,10 @@ const tabBarEl = document.querySelector<HTMLElement>('#tab-bar')!;
 const scroller = document.querySelector<HTMLElement>('.preview-pane') ?? undefined;
 const toggleButton = document.querySelector<HTMLButtonElement>('#toggle-mode')!;
 const openButton = document.querySelector<HTMLButtonElement>('#open')!;
+const openFolderButton = document.querySelector<HTMLButtonElement>('#open-folder')!;
+const toggleSidebarButton = document.querySelector<HTMLButtonElement>('#toggle-sidebar')!;
+const sidebarEl = document.querySelector<HTMLElement>('#sidebar')!;
+const sidebarResizerEl = document.querySelector<HTMLElement>('#sidebar-resizer')!;
 const status = document.querySelector<HTMLElement>('.status')!;
 const versionLabel = document.querySelector<HTMLElement>('#version')!;
 // CodeMirror の keymap と同じ決め方で Mod が Cmd か Ctrl かを判定する
@@ -60,6 +68,75 @@ const tabBar = createTabBar(tabBarEl, {
   onClose: (id) => void tabs.close(id),
 });
 
+const SIDEBAR_STORAGE_KEY = 'markmaid.sidebar';
+
+/** 保存されたサイドバー設定を読み取る。読み取り失敗時は既定値を返す。 */
+function loadSidebarPrefs(): SidebarPrefs {
+  try {
+    return parseSidebarPrefs(localStorage.getItem(SIDEBAR_STORAGE_KEY));
+  } catch {
+    return parseSidebarPrefs(null);
+  }
+}
+
+/** サイドバー設定を保存する。保存できない環境でも例外を出さずに続ける。 */
+function saveSidebarPrefs(prefs: SidebarPrefs): void {
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify({ visible: prefs.visible, width: prefs.width }));
+  } catch {
+    // ストレージ無効時や容量超過時も表示操作自体は続行する
+  }
+}
+
+const sidebarPrefs = loadSidebarPrefs();
+
+const folderList = createFolderList(sidebarEl, {
+  onToggle: (relative) => void tree.toggle(relative),
+  onOpen: (relative) => openFromFolder(relative),
+});
+
+const tree = createFolderTree({
+  folders: tauriFolders,
+  onChange: () => renderSidebar(),
+});
+
+/** フォルダ一覧からファイルを開き、許可失敗時は通知して一覧を読み直す。 */
+function openFromFolder(relative: string): void {
+  const folder = tree.folder();
+  if (folder === null) return;
+  void tauriFolders
+    .allowFile(folder.id, relative)
+    .then((filePath) => tabs.openPaths([filePath]))
+    .catch(() => {
+      status.textContent = 'ファイルを開けませんでした。一覧を読み直します。';
+      void tree.refresh().catch(() => {});
+    });
+}
+
+/** フォルダツリーの状態に合わせてサイドバーと切り替えボタンの表示を同期する。 */
+function renderSidebar(): void {
+  const folder = tree.folder();
+  if (folder === null) {
+    toggleSidebarButton.hidden = true;
+    sidebarEl.hidden = true;
+    sidebarResizerEl.hidden = true;
+    return;
+  }
+  toggleSidebarButton.hidden = false;
+  toggleSidebarButton.setAttribute('aria-pressed', String(sidebarPrefs.visible));
+  sidebarEl.hidden = !sidebarPrefs.visible;
+  sidebarResizerEl.hidden = !sidebarPrefs.visible;
+  sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
+  folderList.render(folder.name, tree.rows(), tabs.state().path);
+}
+
+/** サイドバーの表示状態を変更して保存・再描画する。 */
+function setSidebarVisible(visible: boolean): void {
+  sidebarPrefs.visible = visible;
+  saveSidebarPrefs(sidebarPrefs);
+  renderSidebar();
+}
+
 let checking = false;
 let recheck = false;
 const checkExternal = (): void => {
@@ -87,6 +164,7 @@ function sync(): void {
   const state = tabs.state();
 
   tabBar.render(list, id);
+  renderSidebar();
 
   const title = windowTitle(state);
   if (title !== shownTitle) {
@@ -165,6 +243,13 @@ window.addEventListener(
       }
       return;
     }
+    if (isSidebarKey(input, isMac)) {
+      if (tree.folder() !== null) {
+        e.preventDefault();
+        setSidebarVisible(!sidebarPrefs.visible);
+      }
+      return;
+    }
     const tabKey = tabKeyFor(input, isMac);
     if (tabKey !== null) {
       e.preventDefault();
@@ -184,6 +269,54 @@ window.addEventListener(
 );
 toggleButton.addEventListener('click', () => void toggleMode());
 openButton.addEventListener('click', () => void tabs.openWithDialog());
+openFolderButton.addEventListener('click', () => {
+  void tree
+    .choose()
+    .then((opened) => {
+      if (opened) setSidebarVisible(true);
+    })
+    .catch(() => {
+      status.textContent = 'フォルダを開けませんでした。';
+    });
+});
+toggleSidebarButton.addEventListener('click', () => {
+  if (tree.folder() === null) return;
+  setSidebarVisible(!sidebarPrefs.visible);
+});
+
+let sidebarDrag: { startX: number; startWidth: number } | null = null;
+sidebarResizerEl.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  sidebarDrag = {
+    startX: e.clientX,
+    startWidth: clampSidebarWidth(sidebarPrefs.width, window.innerWidth),
+  };
+  try {
+    sidebarResizerEl.setPointerCapture(e.pointerId);
+  } catch {
+    // 非接続要素やテスト環境で例外が出ても window リスナーで追従する
+  }
+});
+window.addEventListener('pointermove', (e) => {
+  if (sidebarDrag === null) return;
+  sidebarPrefs.width = clampSidebarWidth(
+    sidebarDrag.startWidth + (e.clientX - sidebarDrag.startX),
+    window.innerWidth,
+  );
+  sidebarEl.style.width = `${sidebarPrefs.width}px`;
+});
+const endSidebarDrag = (): void => {
+  if (sidebarDrag === null) return;
+  sidebarDrag = null;
+  saveSidebarPrefs(sidebarPrefs);
+};
+window.addEventListener('pointerup', endSidebarDrag);
+window.addEventListener('pointercancel', endSidebarDrag);
+window.addEventListener('resize', () => {
+  if (tree.folder() === null) return;
+  sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
+});
 
 appWindow.onDrop((paths) => void tabs.openPaths(paths)).catch(() => {});
 appWindow.guardClose(() => tabs.confirmCloseAll()).catch(() => {
@@ -191,7 +324,10 @@ appWindow.guardClose(() => tabs.confirmCloseAll()).catch(() => {
 });
 void onCloseTab(() => void tabs.close(tabs.activeId())).catch(() => {});
 
-window.addEventListener('focus', checkExternal);
+window.addEventListener('focus', () => {
+  checkExternal();
+  void tree.refresh().catch(() => {});
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') checkExternal();
 });
@@ -205,3 +341,4 @@ appVersion().then((v) => {
   versionLabel.textContent = `v${v}`;
 }).catch(() => {});
 void onOpenFiles((paths) => void tabs.openPaths(paths)).catch(() => {});
+void tree.restore().catch(() => false);
