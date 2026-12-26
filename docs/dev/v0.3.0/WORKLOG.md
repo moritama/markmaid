@@ -214,3 +214,16 @@
   - `src/ui/editor.ts` に `Annotation.define<boolean>()` を用いた `sync` を実装し、前後の共通部分を除いた最小差分のみをディスパッチしてカーソル位置と取り消し履歴を保ち、`updateListener` で同期トランザクション時は `onChange` を発火しないようにした。
   - `src/ui/workspace.ts` に `syncText` を追加して保持テキストと読み込み済みエディタ（`sync` 優先）をそろえ、`src/main.ts` では `onToggleTask` で `shownText = next` を `tabs.edit(next)` の前に更新して再描画を防ぎ、`sync()` 内で `preview.setTasksEnabled?.(state.mode === 'view')` を同期した。
 - 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した。Vitest・ビルドは後続スクリプトで検証する。
+
+## T06 設計  (2026-12-26 18:06)
+- 変更ファイル: docs/dev/v0.3.0/design/T06.md（新規）, tests/files-from-args-rust.test.ts（新規）, tests/single-instance-static.test.ts（新規）
+- 判断したこと:
+  - 画面側（`markmaid://open-files` → `tabs.openPaths`）は T02 までにできていて、届いた順にタブを足すことも既存のテスト（`tests/tabs-wiring.test.ts`）が確かめている。T06 の変更は Rust 側（`paths.rs` の `files_from_args`、`main.rs` の single-instance の登録と `setup`）だけとした。
+  - `files_from_args` は、`paths.rs` を標準ライブラリだけで単独にコンパイルして試す（`tests/paths-rust.test.ts` と同じやり方）。試すプログラムを cwd とは別のフォルダで動かし、両方に同じ名前の `.md` を置いて、「今のフォルダではなく cwd から見る」ことを確かめる。順番は正順・逆順・混在で、件数は 0・1・3 で見る。
+  - 返すパスは `cwd.join(引数)`（`canonicalize` しない。Windows で `\\?\` が付くため）。テストは `.`・`..` を字面で除いた場所で比べ、正規化するかどうかは実装に任せた。
+  - `#[cfg(windows)]` の中は macOS の `cargo check` で検査されないので、`main.rs` の文字を読んで、cfg の付き方・登録の順番・`files_from_args` と `queue_open` の使い方・`unminimize` と `set_focus` が `for` の外にあること・`setup` で全部の引数を使うこと（`.nth(` を残さない）を確かめる。
+  - `-` で始まる名前の実在のファイル、同じファイルを 2 回渡す場合、UTF-8 でないパスは仕様に無いので、テストにしなかった。
+  - 作業用の写し（コミットしない `.agy-out/scratch/t06/`）に、設計メモの形どおりの仮の実装を入れて、新しい 2 ファイル 38 件と、既存の `main.rs` を読むテストの Rust の部分が通ることを確かめた。
+  - 実装の前は、`tests/files-from-args-rust.test.ts` は `files_from_args` が無くてコンパイルできず全体が落ち、`tests/single-instance-static.test.ts` は 13 件中 7 件が落ちる（通る 6 件は今の状態を守る確かめ）。`npx tsc --noEmit` は誤り無し。既存のテストの期待値は変えていない。
+- 外部の事実: single-instance 2.5.5 の `init` の形と `args`・`cwd` の中身（docs.rs）、最初に登録すること（README）、tauri 2.13.1 の `WebviewWindow::unminimize`・`set_focus`、`Manager::get_webview_window`（docs.rs）。いずれも 2026-12-26 に確認。
+- 未解決: 2 つ目の起動で、プラグインが終わらせる前に `setup` が動くかどうかは未確認（動いてもウィンドウは出ないはず）。Windows の実機の目視で確かめる。`.agy-out/scratch/t06/` は作業用の写しなので、消してよい。
