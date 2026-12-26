@@ -1,7 +1,10 @@
 import { markdown } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { Annotation, EditorState } from '@codemirror/state';
 import { basicSetup, EditorView } from 'codemirror';
 import type { CreateEditor } from './workspace';
+
+/** 外部同期による更新を識別するアノテーション（onChange を発火させないため）。 */
+const syncAnnotation = Annotation.define<boolean>();
 
 /**
  * OS の外観設定（prefers-color-scheme）がダークモードかどうかを判定する。
@@ -37,8 +40,13 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
     }),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
-        freshDoc = false;
-        onChange(update.state.doc.toString());
+        const isSync =
+          update.transactions.length > 0 &&
+          update.transactions.every((tr) => tr.annotation(syncAnnotation) === true);
+        if (!isSync) {
+          freshDoc = false;
+          onChange(update.state.doc.toString());
+        }
       }
     }),
   ];
@@ -55,6 +63,30 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
       view.setState(fresh(next));
       freshDoc = true;
       if (hadFocus) view.focus();
+    },
+    sync(next: string): void {
+      const prev = view.state.doc.toString();
+      if (prev === next) return;
+      // 変更されていない箇所のカーソル位置を保つため、前後の一致部分を除いた範囲だけを置換する
+      let from = 0;
+      const minLen = Math.min(prev.length, next.length);
+      while (from < minLen && prev.charCodeAt(from) === next.charCodeAt(from)) {
+        from += 1;
+      }
+      let prevEnd = prev.length;
+      let nextEnd = next.length;
+      while (
+        prevEnd > from &&
+        nextEnd > from &&
+        prev.charCodeAt(prevEnd - 1) === next.charCodeAt(nextEnd - 1)
+      ) {
+        prevEnd -= 1;
+        nextEnd -= 1;
+      }
+      view.dispatch({
+        changes: { from, to: prevEnd, insert: next.slice(from, nextEnd) },
+        annotations: syncAnnotation.of(true),
+      });
     },
     show(id: number, next: string): void {
       const hadFocus = view.hasFocus;

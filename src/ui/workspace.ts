@@ -6,6 +6,8 @@ import type { Preview } from './preview';
 export interface EditorHandle {
   setText(text: string): void;
   focus(): void;
+  /** 履歴を残しつつ差分だけを同期する。onChange は呼ばない。 */
+  sync?(text: string): void;
   /** タブ id の内容を出す。保存済み状態の中身が text と同じなら履歴ごと戻す。onChange は呼ばない。 */
   show?(id: number, text: string): void;
   /** 閉じたタブの保存済み状態を破棄する。 */
@@ -33,6 +35,8 @@ export interface Workspace {
   setMode(mode: Mode): Promise<void>;
   showTab(id: number, text: string, mode: Mode): Promise<void>;
   forgetTab(id: number): void;
+  /** 再描画や onEdit を起こさず、保持テキストと読み込み済みエディタの中身だけをそろえる。 */
+  syncText(text: string): void;
 }
 
 /** プレビュー再描画までのデバウンス待ち時間（ミリ秒）。 */
@@ -160,6 +164,14 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
     forgetTab(id: number): void {
       scrolls.delete(id);
       editor?.forget?.(id);
+    },
+
+    syncText(nextText: string): void {
+      text = nextText;
+      if (editor !== null) {
+        if (editor.sync) editor.sync(nextText);
+        else editor.setText(nextText);
+      }
     },
   };
 }

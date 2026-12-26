@@ -3,6 +3,7 @@ import { windowTitle } from './core/session';
 import { isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
 import { createTabs } from './core/tabs';
+import { toggleTask } from './core/tasks';
 import { appVersion } from './platform/tauri-app-info';
 import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
@@ -45,6 +46,20 @@ const preview = createPreview(root, {
   loadMermaid: async () => (await import('mermaid')).default,
   loadImage: (p) => images.load(p),
   onRender: () => findBar.refresh(),
+  onToggleTask: (index, checked) => {
+    if (tabs.state().mode !== 'view') return false;
+    const next = toggleTask(tabs.state().text, index, checked);
+    if (next === null) {
+      status.textContent = 'チェックを付け外しできませんでした。編集モードで直してください。';
+      return false;
+    }
+    status.textContent = '';
+    // sync() 内でプレビューを再描画させないため、tabs.edit より先に shownText を更新する
+    shownText = next;
+    workspace.syncText(next);
+    tabs.edit(next);
+    return true;
+  },
 });
 
 /** 現在画面に出しているタブ ID と文字。編集で来た文字はエディタへ戻さない。 */
@@ -172,6 +187,7 @@ function sync(): void {
     appWindow.setTitle(title).catch(() => {});
   }
   toggleButton.setAttribute('aria-pressed', String(state.mode === 'edit'));
+  preview.setTasksEnabled?.(state.mode === 'view');
 
   const ids = new Set(list.map((t) => t.id));
   for (const old of knownIds) {

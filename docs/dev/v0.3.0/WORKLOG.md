@@ -204,3 +204,13 @@
 - 外部の事実: marked 18.4.4 の既定のチェックボックスの出力（最後に空白）、`renderer` の上書きで `false` を返すと既定になること、`walkTokens` の順番（`node_modules` のソースと実行した結果、2026-12-26）。DOMPurify 3.5.2 の `ALLOW_DATA_ATTR` が既定で `true`（`node_modules` のソース）。`crypto.randomUUID` は安全なコンテキストだけ、`getRandomValues` はどこでも使える（MDN、2026-12-26）。
 - 未解決: HTML Standard のチェックボックスの activation behavior（Space で `change`）の原文は未読（§5 の記述と jsdom の結果に従った）。`.agy-out/t05-tmp/` は作業用の写しなので、消してよい。
 - テストレビューへの対応（2026-12-26）: 採用 2 件・却下 0 件。§5 の「数える」「数えない」をすべて混ぜた文書（手で数えた期待）を `DOCS` に足し、`taskToken` を渡さない（`options` が無い・`{}`）ときの HTML を T05 の前の出力と文字列で比べるテストを足した（`tests/tasks.test.ts`）。仮の実装で 48 件が通り、`npx tsc --noEmit` の誤りはまだ無いものだけ。
+
+## T05 実装  (2026-12-26 18:00)
+- 変更ファイル: src/core/tasks.ts（新規）, src/core/markdown.ts, src/ui/preview.ts, src/ui/editor.ts, src/ui/workspace.ts, src/main.ts
+- 判断したこと:
+  - `src/core/tasks.ts` に独立した `Marked({ gfm: true, async: false })` インスタンスを持ち、`lexer` と `walkTokens` でチェックボックス状態配列を収集して、`toggleTask` でリストの印に続く `[ ]`・`[x]`・`[X]` の 1 文字のみを差し替えた結果を再解析し、目当ての 1 つだけが反転することを確かめて返すようにした。
+  - `src/core/markdown.ts` で `renderMarkdown(source, { taskToken })` に対応し、`taskToken` 指定時のみ `data-task="<token>:<index>"` を付けたチェックボックス HTML（末尾空白を含む既定と同形）を返し、未指定時は `false` を返して既定描画を維持した。
+  - `src/ui/preview.ts` では描画のたびに `crypto.getRandomValues` でトークンを生成し、現在のトークンと 0 以上の整数番号を持つ要素だけ `setTasksEnabled` と `onToggleTask` の状態に応じて有効化し、それ以外の `input` は常に `disabled` とした。`change` のみを受け、`false` または例外時は `checked` を元に戻して再描画しないようにした。
+  - `src/ui/editor.ts` に `Annotation.define<boolean>()` を用いた `sync` を実装し、前後の共通部分を除いた最小差分のみをディスパッチしてカーソル位置と取り消し履歴を保ち、`updateListener` で同期トランザクション時は `onChange` を発火しないようにした。
+  - `src/ui/workspace.ts` に `syncText` を追加して保持テキストと読み込み済みエディタ（`sync` 優先）をそろえ、`src/main.ts` では `onToggleTask` で `shownText = next` を `tabs.edit(next)` の前に更新して再描画を防ぎ、`sync()` 内で `preview.setTasksEnabled?.(state.mode === 'view')` を同期した。
+- 未解決: `./node_modules/.bin/tsc --noEmit` で型検査通過（exit code 0）を確認した。Vitest・ビルドは後続スクリプトで検証する。
