@@ -21,6 +21,8 @@ const pkg = (): PackageJson => JSON.parse(read('package.json')) as PackageJson;
 
 /** 土台（main の c9e3b50）の版。これより新しくなっていること */
 const BASE_VERSION = [0, 1, 0];
+/** 前に出した版（v0.3.0 の起点 4875a25 の package.json の版）。これより新しくなっていること */
+const PREVIOUS_VERSION = [0, 2, 0];
 
 const parseVersion = (v: string): number[] => {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
@@ -39,6 +41,19 @@ const newer = (a: number[], b: number[]): boolean => {
 describe('版（§6 T07「版を上げる」）', () => {
   it('package.json の版は x.y.z の形で、土台の版より新しい', () => {
     expect(newer(parseVersion(pkg().version), BASE_VERSION), pkg().version).toBe(true);
+  });
+
+  it('package.json の版は、前に出した版（v0.2.0。docs/dev/v0.2.0 に記録がある）より新しい（v0.3.0 §6 T07）', () => {
+    // 今回の版の文字列は書かない（§K3）。前の版より新しいことだけを見る。前の版の記録が残っていることも確かめる
+    expect(read('docs', 'dev', 'v0.2.0', 'COMPLETION_REPORT.md').length).toBeGreaterThan(0);
+    expect(newer(parseVersion(pkg().version), PREVIOUS_VERSION), pkg().version).toBe(true);
+  });
+
+  it('newer の確かめ: 同じ版・古い版は新しくない', () => {
+    expect(newer([0, 2, 0], [0, 2, 0])).toBe(false);
+    expect(newer([0, 1, 9], [0, 2, 0])).toBe(false);
+    expect(newer([0, 2, 1], [0, 2, 0])).toBe(true);
+    expect(newer([1, 0, 0], [0, 2, 0])).toBe(true);
   });
 
   it('package-lock.json の版（先頭と packages[""]）が package.json と同じ', () => {

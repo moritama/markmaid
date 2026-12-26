@@ -87,3 +87,244 @@ describe('README:「配布物の開き方」は残す', () => {
     expect(t).toContain('https://developer.microsoft.com/microsoft-edge/webview2/consumer/');
   });
 });
+
+// ---------------------------------------------------------------- 指示書 §6 T07（タブ・フォルダの一覧・チェックボックス）
+// タブ・フォルダの一覧・チェックボックス・キーの表の 3 行（§3.5）・Windows で .md を開くとタブに足されること（T06）・
+// できないこと（H14）。言い回しは決めない。要る語が「同じ 1 行」にあることを見る（別の箇所の語で通らないように）。
+// 書き方の約束は設計メモ T07「実装の方針」。
+
+const macKey = (k: string) => new RegExp(`(?:Cmd|Command|⌘)\\s*[+＋]?\\s*${k}(?![A-Za-z])`);
+const ctrlKey = (k: string) => new RegExp(`Ctrl\\s*[+＋]\\s*${k}(?![A-Za-z])`);
+const ctrlShiftTab = /Ctrl\s*[+＋]\s*Shift\s*[+＋]\s*Tab(?![A-Za-z])/;
+
+interface KeyRow {
+  label: string;
+  mac: string;
+  win: string;
+}
+
+/** 見出しの行に macOS と Windows の列がある表の、本体の行（区切りの行を除く）。1 列目を label とする */
+const keyRowsOf = (ls: string[]): KeyRow[] => {
+  const cells = (l: string): string[] =>
+    l
+      .trim()
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map((c) => c.trim());
+  const out: KeyRow[] = [];
+  let i = 0;
+  while (i < ls.length) {
+    const head = ls[i] ?? '';
+    const h = /^\s*\|/.test(head) ? cells(head) : [];
+    const mi = h.findIndex((c) => /macOS/.test(c));
+    const wi = h.findIndex((c) => /Windows/.test(c));
+    if (mi < 0 || wi < 0) {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    for (; j < ls.length && /^\s*\|/.test(ls[j] ?? ''); j++) {
+      const c = cells(ls[j] ?? '');
+      if (c.every((x) => /^:?-+:?$/.test(x))) continue;
+      out.push({ label: c[0] ?? '', mac: c[mi] ?? '', win: c[wi] ?? '' });
+    }
+    i = j;
+  }
+  return out;
+};
+const keyRows = (): KeyRow[] => keyRowsOf(lines());
+
+/** 「できないこと」の部分: 最後の「できないこと」の見出しか太字の項目の次の行から、次の #・## の見出しの前まで */
+const cannotPartOf = (ls: string[]): string[] => {
+  let start = -1;
+  ls.forEach((l, i) => {
+    if (/^\s*#/.test(l) ? /できないこと/.test(l) : /\*\*[^*\n]*できないこと[^*\n]*\*\*/.test(l)) start = i;
+  });
+  if (start < 0) return [];
+  const rest = ls.slice(start + 1);
+  const end = rest.findIndex((l) => /^#{1,2}\s/.test(l));
+  return end < 0 ? rest : rest.slice(0, end);
+};
+const cannotPart = (): string[] => cannotPartOf(lines());
+
+describe('道具そのものの確かめ（見本の文で）', () => {
+  it('keyRowsOf: 0 件（キーの表が無い）', () => {
+    expect(keyRowsOf(['# a', '| コマンド | 内容 |', '| --- | --- |', '| a | b |'])).toEqual([]);
+  });
+
+  it('keyRowsOf: 列を見出しで見つけ（順が逆でも）、区切りの行と別の表を飛ばす', () => {
+    const sample = ['| 操作 | Windows | macOS |', '| --- | :--- | ---: |', '| 開く | Ctrl+O | Cmd+O |', '| 保存 | Ctrl+S | Cmd+S |', '', '| コマンド | 内容 |', '| --- | --- |', '| a | b |'];
+    expect(keyRowsOf(sample)).toEqual([
+      { label: '開く', mac: 'Cmd+O', win: 'Ctrl+O' },
+      { label: '保存', mac: 'Cmd+S', win: 'Ctrl+S' },
+    ]);
+  });
+
+  it('cannotPartOf: 太字の項目から次の ## の前まで。見出しの形でも取れる。無ければ空', () => {
+    const a = ['## できること・できないこと', '- **できること**:', '  - x', '- **できないこと**:', '  - y', '  - z', '## 次', '- w'];
+    expect(cannotPartOf(a)).toEqual(['  - y', '  - z']);
+    const b = ['## できないこと', '', '- y', '### 細目', '- z', '## 次', '- w'];
+    expect(cannotPartOf(b)).toEqual(['', '- y', '### 細目', '- z']);
+    expect(cannotPartOf(['## 使い方', '- できないことは無い'])).toEqual([]);
+  });
+
+  it('キーの正規表現: Ctrl+W は Ctrl+Shift+W に当たらない。Ctrl+Tab は Ctrl+Shift+Tab に当たらない', () => {
+    expect(ctrlKey('W').test('Ctrl+W')).toBe(true);
+    expect(ctrlKey('W').test('Ctrl+Shift+W')).toBe(false);
+    expect(ctrlKey('Tab').test('Ctrl+Tab')).toBe(true);
+    expect(ctrlKey('Tab').test('Ctrl+Shift+Tab')).toBe(false);
+    expect(ctrlShiftTab.test('Ctrl+Shift+Tab')).toBe(true);
+    expect(macKey('B').test('Cmd+B')).toBe(true);
+    expect(macKey('B').test('Cmd+Backspace')).toBe(false);
+    expect(macKey('B').test('⌘B')).toBe(true);
+  });
+});
+
+describe('README: v0.2.0 の説明を直す（§6 T07）', () => {
+  it('「別のファイルを開いたり…すると、確認が出ます」が無い', () => {
+    expect(readme()).not.toMatch(/別のファイルを開いたり/);
+  });
+
+  it('別のファイルを開くと確認が出る、とは書いていない（H10）', () => {
+    const bad = lines().filter((l) => /別の(?:ファイル|文書)を開/.test(l) && /確認|確か/.test(l) && !/ません|ない|せず/.test(l));
+    expect(bad).toEqual([]);
+  });
+
+  it('複数タブ・フォルダ一覧を「対応していません」「できません」の行に書いていない', () => {
+    const bad = lines().filter((l) => /複数(?:の)?タブ|フォルダ一覧/.test(l) && /対応していません|できません/.test(l));
+    expect(bad).toEqual([]);
+  });
+
+  it('「できないこと」に、複数タブ・フォルダ一覧そのものが挙がっていない', () => {
+    const part = cannotPart();
+    expect(part.length, '「できないこと」が見つからない').toBeGreaterThan(0);
+    expect(part.filter((l) => /複数(?:の)?タブ|フォルダ一覧/.test(l))).toEqual([]);
+  });
+});
+
+describe('README: 未保存の確かめ（H10）', () => {
+  it('タブを閉じるときに確かめることが、同じ行に書いてある', () => {
+    expect(lines().some((l) => /確認|確か/.test(l) && /タブ/.test(l) && /閉じ/.test(l))).toBe(true);
+  });
+
+  it('ウィンドウを閉じる・終了するときに確かめることが、同じ行に書いてある', () => {
+    expect(lines().some((l) => /確認|確か/.test(l) && (/ウィンドウ/.test(l) || /終了/.test(l)) && /閉じ|終了/.test(l))).toBe(true);
+  });
+});
+
+describe('README: タブ（§3）', () => {
+  it('開いたファイルがタブになることが書いてある', () => {
+    expect(lines().some((l) => /タブ/.test(l) && /開/.test(l))).toBe(true);
+  });
+
+  it('Windows で .md を開くと、開いているウィンドウのタブに足されることが書いてある（T06）', () => {
+    expect(lines().some((l) => /\.md(?![A-Za-z])/.test(l) && /タブ/.test(l) && /Windows/.test(l))).toBe(true);
+  });
+});
+
+describe('README: フォルダの一覧（§4、H7・H11）', () => {
+  it('「フォルダを開く」で一覧を出すことが書いてある', () => {
+    expect(lines().some((l) => /フォルダを開く/.test(l) && /一覧/.test(l))).toBe(true);
+  });
+
+  it('一覧の隠し方が書いてある（同じ行に「一覧」と「隠」）', () => {
+    expect(lines().some((l) => /一覧/.test(l) && /隠/.test(l))).toBe(true);
+  });
+
+  it('一覧に出すファイルの種類（.md・.markdown）が書いてある', () => {
+    expect(lines().some((l) => /一覧/.test(l) && /\.md(?![A-Za-z])/.test(l) && /\.markdown/.test(l))).toBe(true);
+  });
+
+  it('次に起動したとき、前のフォルダを出すことが書いてある', () => {
+    expect(lines().some((l) => /フォルダ/.test(l) && /起動/.test(l))).toBe(true);
+  });
+});
+
+describe('README: チェックボックス（§5、H8）', () => {
+  it('閲覧モードで付け外しできることが書いてある', () => {
+    expect(lines().some((l) => /チェック/.test(l) && /閲覧/.test(l))).toBe(true);
+  });
+
+  it('保存するまでファイルは変わらないことが、チェックと同じ行に書いてある', () => {
+    expect(lines().some((l) => /チェック/.test(l) && /保存/.test(l))).toBe(true);
+  });
+});
+
+describe('README: キーの表に §3.5 の 3 行', () => {
+  it('キーの表（macOS と Windows の列）がある', () => {
+    expect(keyRows().length).toBeGreaterThan(0);
+  });
+
+  it('タブを閉じる: macOS は Cmd+W、Windows は Ctrl+W', () => {
+    const rows = keyRows().filter((r) => /タブ/.test(r.label) && /閉じ/.test(r.label));
+    expect(rows.length, '「タブを閉じる」の行が無い').toBeGreaterThan(0);
+    expect(rows.some((r) => macKey('W').test(r.mac) && ctrlKey('W').test(r.win))).toBe(true);
+  });
+
+  it('macOS の「タブを閉じる」を Ctrl+W と書いていない（macOS の Ctrl+W は何もしない）', () => {
+    const rows = keyRows().filter((r) => /タブ/.test(r.label) && /閉じ/.test(r.label));
+    expect(rows.filter((r) => ctrlKey('W').test(r.mac))).toEqual([]);
+  });
+
+  it('右・左のタブへ: macOS と Windows の両方の列に Ctrl+Tab と Ctrl+Shift+Tab', () => {
+    const rows = keyRows().filter((r) => /タブ/.test(r.label) && !/閉じ/.test(r.label));
+    expect(rows.length, 'タブを移る行が無い').toBeGreaterThan(0);
+    const mac = rows.map((r) => r.mac).join(' ');
+    const win = rows.map((r) => r.win).join(' ');
+    expect(mac).toMatch(ctrlKey('Tab'));
+    expect(mac).toMatch(ctrlShiftTab);
+    expect(win).toMatch(ctrlKey('Tab'));
+    expect(win).toMatch(ctrlShiftTab);
+  });
+
+  it('タブを移るキーを Cmd+Tab と書いていない（macOS ではアプリの切り替え）', () => {
+    expect(readme()).not.toMatch(/(?:Cmd|Command|⌘)\s*[+＋]?\s*(?:Shift\s*[+＋]\s*)?Tab(?![A-Za-z])/);
+  });
+
+  it('一覧を出す・隠す: macOS は Cmd+B、Windows は Ctrl+B', () => {
+    const rows = keyRows().filter((r) => /一覧/.test(r.label));
+    expect(rows.length, '一覧の行が無い').toBeGreaterThan(0);
+    expect(rows.some((r) => macKey('B').test(r.mac) && ctrlKey('B').test(r.win))).toBe(true);
+  });
+
+  it('今までのキー（開く・保存・切り替え・検索）の行も、同じ表の列に残っている', () => {
+    const rows = keyRows();
+    for (const k of ['O', 'S', 'E', 'F']) {
+      expect(
+        rows.some((r) => macKey(k).test(r.mac) && ctrlKey(k).test(r.win)),
+        `Cmd+${k} / Ctrl+${k}`,
+      ).toBe(true);
+    }
+  });
+});
+
+describe('README:「できないこと」に H14 のうち利用者に関係するもの', () => {
+  it.each([
+    ['タブの並べ替え', /並べ替え/],
+    ['タブの復元', /復元/],
+    ['別のウィンドウへの移動', /別のウィンドウ/],
+    ['一覧からの新規作成', /新規作成/],
+    ['一覧からの名前の変更', /名前の変更/],
+    ['一覧からの削除', /削除/],
+    ['複数のフォルダ', /複数のフォルダ/],
+    ['自動保存', /自動保存/],
+    ['PDF 出力', /PDF/],
+    ['目次', /目次/],
+  ])('%s', (_name, re) => {
+    expect(cannotPart().some((l) => re.test(l))).toBe(true);
+  });
+
+  it('一覧の中の検索ができないことが、同じ行に書いてある', () => {
+    expect(cannotPart().some((l) => /一覧/.test(l) && /検索/.test(l))).toBe(true);
+  });
+
+  it('フォルダの中の変化を自動では一覧に出さない（監視しない）ことが、同じ行に書いてある', () => {
+    // 「自動保存」「自動更新」（アプリの更新）の語では通らないように、「監視」か「自動で」「自動では」を求める
+    expect(cannotPart().some((l) => /一覧|フォルダ/.test(l) && /監視|自動で/.test(l))).toBe(true);
+  });
+
+  it('編集モードではチェックを付け外しできないことが、同じ行に書いてある', () => {
+    expect(cannotPart().some((l) => /編集/.test(l) && /チェック/.test(l))).toBe(true);
+  });
+});

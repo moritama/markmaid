@@ -235,3 +235,16 @@
   - `src-tauri/src/main.rs` では、設計メモおよび指示書 §6 T06 の形どおりに `#[cfg(windows)]` の `tauri_plugin_single_instance::init` を他のプラグイン（dialog・fs・opener）より先に登録し、受け取った引数と `cwd` を `files_from_args` に渡して `queue_open` へ送り、ループの外で `"main"` ウィンドウの `unminimize` と `set_focus` を呼ぶようにした。
   - 最初の起動の `.setup`（`#[cfg]` なし）でも `std::env::args_os()` と `std::env::current_dir().unwrap_or_default()` を `files_from_args` に渡して複数引数を順に `queue_open` へ送る形に統一し、従来の `.nth(1)` 処理を置き換えた。`RunEvent::Opened`（`#[cfg(target_os = "macos")]`）や `Cargo.toml`・`Cargo.lock`・`capabilities/`・`tauri.conf.json`・`src/` は変更していない。
 - 未解決: `./node_modules/.bin/tsc --noEmit`（exit code 0）および `rustc` による `paths.rs` 単体の型・構文検査（exit code 0）を確認済み。`#[cfg(windows)]` ブロック内の検査、Vitest 全件、ビルド、`cargo check` は後続スクリプトおよび Windows 実機目視で検証する。
+
+## T07 設計  (2026-12-26 18:59)
+- 変更ファイル: docs/dev/v0.3.0/design/T07.md（新規）, tests/readme.test.ts（ケースを追加）, tests/release.test.ts（ケースを追加）
+- 判断したこと:
+  - README は言い回しを決めず、要る語が「同じ 1 行」にあることを見る。キーの表は、見出しに `macOS` と `Windows` がある表を列で読み、§3.5 の 3 行（タブを閉じる Cmd+W / Ctrl+W、右・左のタブへ Ctrl+Tab・Ctrl+Shift+Tab を両方の列に、一覧 Cmd+B / Ctrl+B）を確かめる。うまくいかない側として、macOS の「タブを閉じる」に Ctrl+W、どこかに Cmd+Tab があれば落ちるようにした。
+  - 古い説明（「別のファイルを開いたり…確認」「複数タブ、フォルダ一覧…対応していません」）が無いこと、未保存の確かめはタブを閉じる・ウィンドウを閉じるときであること（H10）を確かめる。
+  - 「H14 のうち利用者に関係するもの」は、最後の「頼まれていない機能を足さない」を除く全部と解釈し、「できないこと」の部分（最後の「できないこと」の見出しか太字の項目から次の `##` まで）に語があることを見る。
+  - 版は、今回の版の文字列を書かずに「前に出した版 0.2.0（起点 `4875a25` の版）より新しい」ことを足した。ほかのファイルとそろうことは既存のテストが見る。
+  - 軽さの検査はテストにせず、スクリプトの `npm run build` と総合チェック T07-4 に任せる。T07 は起動時の JS を変えない。設計のときの `dist/`（T06 の後）の入口の JS は 150,275 バイト（`ls` で見ただけ。`node scripts/check-bundle.mjs` は、設計の担当には実行が許されなかった）。
+  - 作業用の見本の README（コミットしない `.agy-out/t07/`）を、`node:fs` の `readFileSync` を差し替えて `tests/readme.test.ts` に読ませ、54 件がすべて通ることを確かめた。わざと誤りを入れた見本（macOS の Ctrl+W、Cmd+Tab、「別のファイルを開くと確認が出ます」、「複数タブには対応していません」）では、対応する 7 件が落ちた。
+  - 実装の前は、2 ファイル 83 件中 27 件が落ちる（README 26 件、版 1 件）。理由は README と版が v0.2.0 のままであること。`npx tsc --noEmit` は誤り無し。既存のテストの期待値は変えていない。
+- 外部の事実: なし（README に書く動きは指示書 §2〜§5 と、T01〜T06 のコードによる）。
+- 未解決: なし。`.agy-out/t07/` は作業用の写しなので、消してよい。
