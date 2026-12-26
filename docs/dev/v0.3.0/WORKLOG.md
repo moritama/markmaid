@@ -227,3 +227,11 @@
   - 実装の前は、`tests/files-from-args-rust.test.ts` は `files_from_args` が無くてコンパイルできず全体が落ち、`tests/single-instance-static.test.ts` は 13 件中 7 件が落ちる（通る 6 件は今の状態を守る確かめ）。`npx tsc --noEmit` は誤り無し。既存のテストの期待値は変えていない。
 - 外部の事実: single-instance 2.5.5 の `init` の形と `args`・`cwd` の中身（docs.rs）、最初に登録すること（README）、tauri 2.13.1 の `WebviewWindow::unminimize`・`set_focus`、`Manager::get_webview_window`（docs.rs）。いずれも 2026-12-26 に確認。
 - 未解決: 2 つ目の起動で、プラグインが終わらせる前に `setup` が動くかどうかは未確認（動いてもウィンドウは出ないはず）。Windows の実機の目視で確かめる。`.agy-out/scratch/t06/` は作業用の写しなので、消してよい。
+
+## T06 実装  (2026-12-26 18:10)
+- 変更ファイル: src-tauri/src/paths.rs, src-tauri/src/main.rs
+- 判断したこと:
+  - `src-tauri/src/paths.rs` に `files_from_args` を追加し、先頭引数（アプリ自身）と空文字列を除外した上で、相対パスは `canonicalize` せずに `cwd.join` で解決し、`is_openable_file` を満たすものだけを順番どおりに返すようにした。
+  - `src-tauri/src/main.rs` では、設計メモおよび指示書 §6 T06 の形どおりに `#[cfg(windows)]` の `tauri_plugin_single_instance::init` を他のプラグイン（dialog・fs・opener）より先に登録し、受け取った引数と `cwd` を `files_from_args` に渡して `queue_open` へ送り、ループの外で `"main"` ウィンドウの `unminimize` と `set_focus` を呼ぶようにした。
+  - 最初の起動の `.setup`（`#[cfg]` なし）でも `std::env::args_os()` と `std::env::current_dir().unwrap_or_default()` を `files_from_args` に渡して複数引数を順に `queue_open` へ送る形に統一し、従来の `.nth(1)` 処理を置き換えた。`RunEvent::Opened`（`#[cfg(target_os = "macos")]`）や `Cargo.toml`・`Cargo.lock`・`capabilities/`・`tauri.conf.json`・`src/` は変更していない。
+- 未解決: `./node_modules/.bin/tsc --noEmit`（exit code 0）および `rustc` による `paths.rs` 単体の型・構文検査（exit code 0）を確認済み。`#[cfg(windows)]` ブロック内の検査、Vitest 全件、ビルド、`cargo check` は後続スクリプトおよび Windows 実機目視で検証する。

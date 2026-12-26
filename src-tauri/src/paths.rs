@@ -54,3 +54,21 @@ pub fn file_key(path: &Path) -> Option<String> {
     let real = std::fs::canonicalize(path).ok()?;
     real.to_str().map(str::to_string)
 }
+
+/// 起動の引数（1 つ目はアプリ自身）から、開けるファイルを取り出す。相対のパスは cwd から見る
+pub fn files_from_args(args: &[std::ffi::OsString], cwd: &Path) -> Vec<PathBuf> {
+    args.iter()
+        .skip(1)
+        .filter(|arg| !arg.is_empty())
+        .map(|arg| {
+            let p = PathBuf::from(arg);
+            // 相対パスは canonicalize せず cwd からの結合にとどめる（Windows で \\?\ が付くのを防ぐ）
+            if p.is_relative() {
+                cwd.join(&p)
+            } else {
+                p
+            }
+        })
+        .filter(|p| is_openable_file(p))
+        .collect()
+}

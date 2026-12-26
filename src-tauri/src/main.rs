@@ -199,7 +199,20 @@ fn main() {
         std::process::exit(1);
     }
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // 2 つ目の起動は、ここで 1 つ目に引数を渡して終わる。ほかのプラグインより先に登録する
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
+        for path in paths::files_from_args(&args, std::path::Path::new(&cwd)) {
+            queue_open(app, path);
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
@@ -215,14 +228,10 @@ fn main() {
             allow_folder_file
         ])
         .setup(|app| {
-            if let Some(arg) = std::env::args_os().nth(1) {
-                let path = PathBuf::from(arg);
-                // 相対パスなら今のフォルダから解決する。canonicalize は Windows で \\?\ になるため使わない
-                let path = if path.is_relative() {
-                    std::env::current_dir().map(|d| d.join(&path)).unwrap_or(path)
-                } else {
-                    path
-                };
+            // 相対パスは今のフォルダから見る。canonicalize は Windows で \\?\ になるため使わない
+            let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+            let cwd = std::env::current_dir().unwrap_or_default();
+            for path in paths::files_from_args(&args, &cwd) {
                 queue_open(app.handle(), path);
             }
             Ok(())
