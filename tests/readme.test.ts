@@ -148,6 +148,13 @@ const cannotPartOf = (ls: string[]): string[] => {
 };
 const cannotPart = (): string[] => cannotPartOf(lines());
 
+/**
+ * 「複数タブ」「フォルダ一覧」を、機能そのものとして挙げている書き方。
+ * 「フォルダ一覧からの新規作成」「複数タブの並べ替え」のように、後ろに から・の・内・上 が続くもの（H14 の説明）は当たらない。
+ * 「フォルダ一覧には対応していません」「複数タブ、フォルダ一覧、目次」は当たる。
+ */
+const featureAsItem = /(?:複数(?:の)?タブ|フォルダ一覧)(?!\s*(?:から|の|内|上))/;
+
 describe('道具そのものの確かめ（見本の文で）', () => {
   it('keyRowsOf: 0 件（キーの表が無い）', () => {
     expect(keyRowsOf(['# a', '| コマンド | 内容 |', '| --- | --- |', '| a | b |'])).toEqual([]);
@@ -179,6 +186,15 @@ describe('道具そのものの確かめ（見本の文で）', () => {
     expect(macKey('B').test('Cmd+Backspace')).toBe(false);
     expect(macKey('B').test('⌘B')).toBe(true);
   });
+
+  it('featureAsItem: 機能そのものとしての「複数タブ」「フォルダ一覧」だけに当たり、H14 の説明（〜からの・〜の）には当たらない', () => {
+    expect(featureAsItem.test('PDF 出力、複数タブ、フォルダ一覧、目次には対応していません')).toBe(true);
+    expect(featureAsItem.test('フォルダ一覧には対応していません')).toBe(true);
+    expect(featureAsItem.test('複数のタブはできません')).toBe(true);
+    expect(featureAsItem.test('フォルダ一覧からの新規作成・名前の変更・削除はできません')).toBe(false);
+    expect(featureAsItem.test('複数タブの並べ替えはできません')).toBe(false);
+    expect(featureAsItem.test('フォルダ一覧の中の検索はできません')).toBe(false);
+  });
 });
 
 describe('README: v0.2.0 の説明を直す（§6 T07）', () => {
@@ -192,14 +208,18 @@ describe('README: v0.2.0 の説明を直す（§6 T07）', () => {
   });
 
   it('複数タブ・フォルダ一覧を「対応していません」「できません」の行に書いていない', () => {
-    const bad = lines().filter((l) => /複数(?:の)?タブ|フォルダ一覧/.test(l) && /対応していません|できません/.test(l));
+    // 「対応していません」と同じ行には、どんな形でも書かない（総合チェック T07-6 が同じ行の組み合わせを見るため）。
+    // 「できません」は、機能そのものとして挙げた形だけを落とす（「フォルダ一覧からの新規作成はできません」はよい。H14）
+    const bad = lines().filter(
+      (l) => (/複数(?:の)?タブ|フォルダ一覧/.test(l) && /対応していません/.test(l)) || (featureAsItem.test(l) && /できません/.test(l)),
+    );
     expect(bad).toEqual([]);
   });
 
   it('「できないこと」に、複数タブ・フォルダ一覧そのものが挙がっていない', () => {
     const part = cannotPart();
     expect(part.length, '「できないこと」が見つからない').toBeGreaterThan(0);
-    expect(part.filter((l) => /複数(?:の)?タブ|フォルダ一覧/.test(l))).toEqual([]);
+    expect(part.filter((l) => featureAsItem.test(l))).toEqual([]);
   });
 });
 
@@ -247,7 +267,8 @@ describe('README: チェックボックス（§5、H8）', () => {
   });
 
   it('保存するまでファイルは変わらないことが、チェックと同じ行に書いてある', () => {
-    expect(lines().some((l) => /チェック/.test(l) && /保存/.test(l))).toBe(true);
+    // 「自動保存」（できないこと）の「保存」では通らないようにする
+    expect(lines().some((l) => /チェック/.test(l) && /(?<!自動)保存/.test(l))).toBe(true);
   });
 });
 
@@ -303,11 +324,11 @@ describe('README:「できないこと」に H14 のうち利用者に関係す�
   it.each([
     ['タブの並べ替え', /並べ替え/],
     ['タブの復元', /復元/],
-    ['別のウィンドウへの移動', /別のウィンドウ/],
+    ['別のウィンドウへの移動', /別(?:の)?ウィンドウ/],
     ['一覧からの新規作成', /新規作成/],
-    ['一覧からの名前の変更', /名前の変更/],
+    ['一覧からの名前の変更', /名前(?:の)?変更/],
     ['一覧からの削除', /削除/],
-    ['複数のフォルダ', /複数のフォルダ/],
+    ['複数のフォルダ', /複数(?:の)?フォルダ/],
     ['自動保存', /自動保存/],
     ['PDF 出力', /PDF/],
     ['目次', /目次/],
