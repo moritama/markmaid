@@ -63,3 +63,17 @@
   - `src/ui/preview.ts` では `Preview.lines` を任意メソッドとして追加し、`update` ごとに `createTaskToken()` で新しい `lineToken` を生成して `renderMarkdown` に渡した。`template` 内で本物の目印と直後の要素（別の本物の目印や `null` は除外）を記録してから目印を除去し、`root.replaceChildren` の直後に `total` と `blocks` を更新した。`lines()` は `root.contains(b.element)` で画面内の要素のみを新しい配列として返す
   - `data-task` と `data-line` のトークン番号解析を共通ヘルパー `parseTokenNumber` に統合した
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
+
+## T07 設計  (2026-12-28 10:35)
+- 変更ファイル: docs/dev/v0.4.0/design/T07.md, tests/preview-theme.test.ts, tests/editor-theme.test.ts, tests/helpers/appearance.ts
+- 判断したこと:
+  - mermaid 13 の `run` は `data-processed` の付いた要素を描かずに飛ばし、描けないと要素の中身を誤りの絵に変える。だから描き直しは、画面の外（`document.body` の中、`display: none` でない）の新しい要素に `textContent` で元の文字を入れて描き、成功したときだけ `div.mermaid` の中身を入れ替える方針にした。テストの偽の mermaid も `data-processed` の要素を飛ばす
+  - 外観は、知らせの `matches` ではなく、その時の `matchMedia(...).matches` で読む。`initialize` は、最後に渡したテーマと違うときだけ呼ぶ（mermaid 13 の `initialize` は設定を丸ごと置き換えるので、`startOnLoad`・`securityLevel` は毎回渡す）
+  - 「描けない図の知らせはそのまま」は、知らせの要素も文も変えない（描き直さない）と解釈した。描き直しの失敗では、前の図を残し、知らせも誤りの絵も出さない
+  - 「位置は動かない」は jsdom で測れないので、描き直しの間に図の場所が空にならないこと（`MutationObserver`）と、包む要素が同じことで代え、実際の位置は目視確認に回した
+  - CodeMirror 自身が `matchMedia('print')` の `addEventListener` か `addListener` を使い、例外を受けない。だから編集画面のテストでは「`matchMedia` が例外を投げる」「どちらも無い」環境を確かめない（表示画面では確かめる）。`addEventListener` が無い環境は、`addListener` だけある形で確かめる
+  - 偽の `matchMedia`（tests/helpers/appearance.ts）は、`prefers-color-scheme` の問い合わせにだけ知らせる。CodeMirror の `print` の受け手に知らせると、印刷の扱いになるため
+  - テストが正しい実装で通ることを、コミットしない試作（`.agy-out/proto/`。`src/` は変えていない）で確かめた。新しい 34 件、既存の preview・editor・workspace・tasks-wiring のテスト、総合チェックの T07 が、すべて通った（15 ファイル・270 件）。試作の無い今は、新しいテストのうち 21 件が「機能がまだ無い」理由で失敗する（残り 13 件は、知れない環境・変わらない場合など、今のコードでも成り立つもの）
+  - 既存のテストは変えていない
+- 外部の事実: mermaid 13.0.0 の `run`（`data-processed`・`elementText`・`showError`・`fontConfig`）と `initialize` — `node_modules/mermaid/dist/mermaid.esm.mjs`（package-lock.json の版、2026-12-28）。`Compartment`・`Transaction.addToHistory`・`EditorView.darkTheme` — `node_modules/@codemirror/state`・`@codemirror/view` の型定義と <https://codemirror.net/docs/ref/>（2026-12-28）。CodeMirror の `matchMedia('print')` — `node_modules/@codemirror/view/dist/index.js`（2026-12-28）。`MediaQueryList` の `change` — <https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList/change_event>（2026-12-28）。Tauri の WebView で外観の変更時に `change` が届くことは未確認（朝の目視）
+- 未解決: なし。型検査（`npx tsc --noEmit`）はエラー 0 件（T07 は新しいモジュール・関数を作らないため）
