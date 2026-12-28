@@ -79,6 +79,11 @@ const fakeMermaid = (opts: FakeOptions = {}) => {
 const looks = (el: ParentNode): (string | null)[] =>
   [...el.querySelectorAll('svg:not(.mermaid-error)')].map((s) => s.getAttribute('data-look'));
 const alerts = (el: ParentNode): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.mermaid-error[role="alert"]')];
+/** 2 つの並びが、同じ要素（作り直したものではない）を同じ順に持つか。toEqual は DOM を構造で比べるので使わない */
+const expectSameElements = (actual: readonly unknown[], expected: readonly unknown[]): void => {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((a, i) => expect(a).toBe(expected[i]));
+};
 const lastTheme = (api: ReturnType<typeof fakeMermaid>): unknown => api.initialize.mock.calls.at(-1)?.[0]['theme'];
 
 let root: HTMLElement;
@@ -124,8 +129,8 @@ describe('外観が変わったら、今出ている図を新しいテーマで�
 
     expect(looks(root)).toEqual([`${after}|graph TD\nA`, `${after}|graph TD\nB`]);
     // 図の中（svg）より外の要素は、どれも同じもの（作り直していない）
-    expect([...root.querySelectorAll('*')].filter((e) => e.closest('svg') === null)).toEqual(all);
-    expect([...root.querySelectorAll('div.mermaid')]).toEqual(wrappers);
+    expectSameElements([...root.querySelectorAll('*')].filter((e) => e.closest('svg') === null), all);
+    expectSameElements([...root.querySelectorAll('div.mermaid')], wrappers);
     expect(root.querySelector('input[type="checkbox"]')).toBe(box);
     expect(box.checked).toBe(true);
     expect(root.querySelector('img')).toBe(img);
@@ -134,7 +139,11 @@ describe('外観が変わったら、今出ている図を新しいテーマで�
     // lines() の対応も同じ
     const linesAfter = p.lines!();
     expect(linesAfter.total).toBe(linesBefore.total);
-    expect(linesAfter.blocks.map((b) => [b.line, b.element])).toEqual(linesBefore.blocks.map((b) => [b.line, b.element]));
+    expect(linesAfter.blocks.map((b) => b.line)).toEqual(linesBefore.blocks.map((b) => b.line));
+    expectSameElements(
+      linesAfter.blocks.map((b) => b.element),
+      linesBefore.blocks.map((b) => b.element),
+    );
     // mermaid は読み込み直さず、initialize を新しいテーマで呼び直す（安全の設定は毎回渡す）
     expect(loadMermaid).toHaveBeenCalledTimes(1);
     expect(lastTheme(api)).toBe(after);
@@ -173,6 +182,25 @@ describe('外観が変わったら、今出ている図を新しいテーマで�
     await p.update(block('graph TD\nLater'));
     expect(looks(root)).toEqual(['dark|graph TD\nLater']);
     expect(api.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  it('mermaid を読み込んだ後、図が無い文書を出している間に変わっても、次に開いた図は新しいテーマで描く', async () => {
+    const look = stubAppearance(false);
+    const { api, loadMermaid, p } = setup();
+    await p.update(block('graph TD\nFirst'));
+    expect(looks(root)).toEqual(['default|graph TD\nFirst']);
+    await p.update('# 図なし\n\n本文');
+    look.set(true);
+    await settle();
+    expect(api.runs.filter((r) => !r.skipped)).toHaveLength(1);
+    await p.update(block('graph TD\nLater'));
+    await settle();
+    expect(looks(root)).toEqual(['dark|graph TD\nLater']);
+    expect(lastTheme(api)).toBe('dark');
+    expect(loadMermaid).toHaveBeenCalledTimes(1);
+    for (const [config] of api.initialize.mock.calls) {
+      expect(config).toMatchObject({ startOnLoad: false, securityLevel: 'strict' });
+    }
   });
 
   it('描き直すとき mermaid に渡す文字は、最初に描いたときと同じ（文書が指定したテーマ・タグ・記号もそのまま）', async () => {
@@ -371,7 +399,7 @@ describe('描き直している間と、うまくいかない場合', () => {
     const message = notice[0]!.textContent;
     look.set(true);
     await settle();
-    expect(alerts(root)).toEqual(notice);
+    expectSameElements(alerts(root), notice);
     expect(notice[0]!.textContent).toBe(message);
     expect(looks(root)).toEqual(['dark|graph TD\nA']);
     expect(root.querySelector('svg.mermaid-error')).toBeNull();
@@ -399,7 +427,7 @@ describe('描き直している間と、うまくいかない場合', () => {
     expect(notice).toHaveLength(1);
     look.set(true);
     await settle();
-    expect(alerts(root)).toEqual(notice);
+    expectSameElements(alerts(root), notice);
     expect(root.textContent).toContain('本文');
   });
 });

@@ -77,3 +77,4 @@
   - 既存のテストは変えていない
 - 外部の事実: mermaid 13.0.0 の `run`（`data-processed`・`elementText`・`showError`・`fontConfig`）と `initialize` — `node_modules/mermaid/dist/mermaid.esm.mjs`（package-lock.json の版、2026-12-28）。`Compartment`・`Transaction.addToHistory`・`EditorView.darkTheme` — `node_modules/@codemirror/state`・`@codemirror/view` の型定義と <https://codemirror.net/docs/ref/>（2026-12-28）。CodeMirror の `matchMedia('print')` — `node_modules/@codemirror/view/dist/index.js`（2026-12-28）。`MediaQueryList` の `change` — <https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList/change_event>（2026-12-28）。Tauri の WebView で外観の変更時に `change` が届くことは未確認（朝の目視）
 - 未解決: なし。型検査（`npx tsc --noEmit`）はエラー 0 件（T07 は新しいモジュール・関数を作らないため）
+- テストレビューへの対応: 採用 3 件・却下 0 件（mermaid を読み込んだ後の、図が無い文書を経由する場合のテストを足した。DOM の要素の比較を `toEqual` から要素ごとの `toBe` に強めた。詳しくは設計メモ T07 の「テストレビューへの対応」）。直した後も型検査はエラー 0 件、試作に対して 271 件すべて通る
