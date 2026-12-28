@@ -1,7 +1,7 @@
 import { dirtyMarks } from './core/dirty-marks';
 import { createFolderTree } from './core/folder-tree';
 import { windowTitle } from './core/session';
-import { isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
+import { fileKeyFor, isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
 import { createTabs } from './core/tabs';
 import { toggleTask } from './core/tasks';
@@ -67,6 +67,7 @@ const preview = createPreview(root, {
 let shownId: number | null = null;
 let shownText = '';
 let shownTitle = '';
+let shownPath: string | null = null;
 let knownIds = new Set<number>();
 
 const workspace = createWorkspace(editorPane, {
@@ -218,6 +219,17 @@ function sync(): void {
   }
   knownIds = ids;
 
+  const pathChanged = id === shownId && state.path !== shownPath;
+  shownPath = state.path;
+  if (pathChanged) {
+    void tree.refresh().catch(() => {});
+    // 文字も変わっている場合は、下の showTab 内で画像キャッシュ破棄と再描画が行われる
+    if (state.text === shownText) {
+      images.clear();
+      void preview.update(state.text);
+    }
+  }
+
   if (id === shownId && state.text === shownText) return;
 
   const switched = id !== shownId;
@@ -245,6 +257,24 @@ const tabs = createTabs({
   onChange: () => sync(),
   external: tauriExternalChanges,
 });
+
+/** 空の「無題」を編集モードで出し、エディタにフォーカスする。 */
+function newFile(): void {
+  const before = tabs.activeId();
+  tabs.newTab();
+  findBar.close();
+  status.textContent = '';
+  // 別のタブへ移ったときは sync 内の showTab がエディタ表示とフォーカスを行うため不要
+  if (tabs.activeId() !== before) return;
+  // 同じタブのまま編集モードへ変わった場合、sync は「同一 ID・同一本文」で早期復帰するためここで切り替える
+  const id = before;
+  workspace.setMode('edit').catch(() => {
+    if (tabs.activeId() !== id || tabs.state().mode !== 'edit') return;
+    tabs.toggleMode();
+    void workspace.setMode('view');
+    status.textContent = 'エディタを読み込めませんでした。もう一度お試しください。';
+  });
+}
 
 /** 閲覧モードと編集モードを切り替える。読み込み失敗時は閲覧モードへ戻し通知する。 */
 async function toggleMode(): Promise<void> {
@@ -295,6 +325,13 @@ window.addEventListener(
       if (tabKey === 'next-tab') tabs.next();
       else if (tabKey === 'previous-tab') tabs.previous();
       else if (tabKey === 'close-tab') void tabs.close(tabs.activeId());
+      return;
+    }
+    const fileKey = fileKeyFor(input, isMac);
+    if (fileKey !== null) {
+      e.preventDefault();
+      if (fileKey === 'new') newFile();
+      else void tabs.saveAs();
       return;
     }
     const shortcut = shortcutFor(input, isMac);

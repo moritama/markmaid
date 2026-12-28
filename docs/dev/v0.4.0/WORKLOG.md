@@ -132,3 +132,12 @@
   - 既存のテストは変えていない
 - 外部の事実: dialog プラグインの `save({ defaultPath })` にパス全体を渡すとフォルダと名前が入る — 指示書 §7.1。`dispatchEvent` は取り消せるイベントで passive でない受け手が `preventDefault()` を呼ぶと `false` — <https://dom.spec.whatwg.org/#dom-eventtarget-dispatchevent>（2026-12-28）。jsdom で CodeMirror の `focus()` 後に `document.activeElement` が `#editor` の中になる — 実行した結果（2026-12-28）。WebView で Mod+N などを `preventDefault()` すれば新しい窓が開かないこと — 未確認（朝の目視で確かめる）
 - 未解決: なし
+
+## T04 実装  (2026-12-28 11:40)
+- 変更ファイル: src/core/shortcuts.ts, src/core/session.ts, src/core/tabs.ts, src/main.ts
+- 判断したこと:
+  - `src/core/shortcuts.ts` に `fileKeyFor` を追加し、既存の `shortcutFor` 等は変更しなかった
+  - `src/core/session.ts` では `doSave` と `doSaveAs` で共通の書き込み・状態更新処理を `writeAndCommit` に抽出し、同じパスが選ばれた場合は `serial` の二重待ちを避けるため `doSave()` を直接呼び出して外部変更の確認を通すようにした
+  - `src/core/tabs.ts` の `newTab` では `path === null && text === ''` の手つかずの「無題」を優先して切り替え、無ければ右端に新しいタブを追加して編集モードにした。`pickSavePath` ラッパーでは別タブとの衝突確認後、別表記の同一ファイル（`fileKey` 一致）を現パスへ正規化して `doSave()` 経路へ流すようにした
+  - `src/main.ts` では `newFile()` で同一タブの編集モード切り替えも `workspace.setMode('edit')` で補い、`sync()` で `shownPath` の変化を検知して `tree.refresh()` と画像クリア・`preview.update` を実行するようにした（`workspace.setText` を使わずエディタ履歴を維持）
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）

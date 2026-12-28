@@ -36,6 +36,7 @@ export interface Tabs {
   state(): DocumentState;
   edit(text: string): void;
   toggleMode(): void;
+  newTab(): void;
   activate(id: number): void;
   next(): void;
   previous(): void;
@@ -43,6 +44,7 @@ export interface Tabs {
   openPaths(paths: string[]): Promise<void>;
   close(id: number): Promise<boolean>;
   save(): Promise<boolean>;
+  saveAs(): Promise<boolean>;
   confirmCloseAll(): Promise<boolean>;
   checkExternalChange(): Promise<void>;
 }
@@ -164,6 +166,12 @@ export function createTabs(deps: TabsDeps): Tabs {
           );
           return null;
         }
+        // 別表記の同一ファイル（大文字小文字やリンク）を選んだ場合は、現パスを返して通常保存と同じ扱いにする
+        const own = tabs.find((t) => t.id === id)?.session.state().path ?? null;
+        if (own !== null && own !== picked) {
+          const ownKey = await keyOf(own);
+          if (ownKey !== null && ownKey === (await keyOf(picked))) return own;
+        }
         return picked;
       },
       read: (path: string) => deps.files.read(path),
@@ -277,6 +285,23 @@ export function createTabs(deps: TabsDeps): Tabs {
       activeTab().session.toggleMode();
     },
 
+    newTab(): void {
+      const pristine = tabs.find((t) => {
+        const s = t.session.state();
+        return s.path === null && s.text === '';
+      });
+      const target = pristine ?? makeTab();
+      // 配列へ追加した後に toggleMode を呼ぶことでセッション変更通知を漏れなく届ける
+      if (pristine === undefined) {
+        tabs.push(target);
+      }
+      currentId = target.id;
+      if (target.session.state().mode !== 'edit') {
+        target.session.toggleMode();
+      }
+      deps.onChange();
+    },
+
     activate(id: number): void {
       if (id === currentId) return;
       if (!tabs.some((t) => t.id === id)) return;
@@ -352,6 +377,12 @@ export function createTabs(deps: TabsDeps): Tabs {
       // 待機中にアクティブタブが切り替わっても、呼び出し時点のタブを保存対象にする
       const target = activeTab();
       return serial(() => target.session.save());
+    },
+
+    saveAs(): Promise<boolean> {
+      // 待機中にアクティブタブが切り替わっても、呼び出し時点のタブを保存対象にする
+      const target = activeTab();
+      return serial(() => target.session.saveAs());
     },
 
     confirmCloseAll(): Promise<boolean> {

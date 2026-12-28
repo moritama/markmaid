@@ -70,3 +70,17 @@ export function isSidebarKey(e: KeyInput, isMac: boolean): boolean {
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   return mod && e.key.toLowerCase() === 'b';
 }
+
+/**
+ * ファイル操作（新規作成・名前を付けて保存）のキー入力を判定する。
+ * Alt 併用や IME 変換中は誤動作防止のため null を返す。
+ */
+export function fileKeyFor(e: KeyInput, isMac: boolean): 'new' | 'save-as' | null {
+  if (e.isComposing || e.altKey) return null;
+  const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (!mod) return null;
+  const k = e.key.toLowerCase();
+  if (k === 'n' && !e.shiftKey) return 'new';
+  if (k === 's' && e.shiftKey) return 'save-as';
+  return null;
+}

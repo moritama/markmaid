@@ -34,6 +34,7 @@ export interface Session {
   openPath(path: string): Promise<void>;
   openDropped(paths: string[]): Promise<void>;
   save(): Promise<boolean>;
+  saveAs(): Promise<boolean>;
   confirmClose(): Promise<boolean>;
   checkExternalChange(): Promise<void>;
 }
@@ -143,14 +144,8 @@ export function createSession(deps: SessionDeps): Session {
     return 'reloaded';
   };
 
-  const doSave = async (): Promise<boolean> => {
-    if (current.path !== null) {
-      if ((await handleExternal(true)) !== 'none') return false;
-    }
-
-    const path = current.path ?? (await deps.files.pickSavePath('無題.md'));
-    if (path === null) return false;
-
+  /** 指定パスへ本文を書き込み、状態と外部変更の基準印を更新する。 */
+  const writeAndCommit = async (path: string): Promise<boolean> => {
     const notice = mixedEolNotice(current.format);
     if (notice !== null) {
       await deps.prompts.notify(notice);
@@ -171,6 +166,25 @@ export function createSession(deps: SessionDeps): Session {
     declined = null;
     failed = null;
     return true;
+  };
+
+  const doSave = async (): Promise<boolean> => {
+    if (current.path !== null) {
+      if ((await handleExternal(true)) !== 'none') return false;
+    }
+
+    const path = current.path ?? (await deps.files.pickSavePath('無題.md'));
+    if (path === null) return false;
+
+    return writeAndCommit(path);
+  };
+
+  const doSaveAs = async (): Promise<boolean> => {
+    const picked = await deps.files.pickSavePath(current.path ?? '無題.md');
+    if (picked === null) return false;
+    // 今と同じファイルを選んだ場合は外部変更の確かめを飛ばさず通常の保存と同じ経路を通す
+    if (picked === current.path) return doSave();
+    return writeAndCommit(picked);
   };
 
   const canLeave = async (): Promise<boolean> => {
@@ -268,6 +282,10 @@ export function createSession(deps: SessionDeps): Session {
 
     save(): Promise<boolean> {
       return serial(doSave);
+    },
+
+    saveAs(): Promise<boolean> {
+      return serial(doSaveAs);
     },
 
     confirmClose(): Promise<boolean> {
