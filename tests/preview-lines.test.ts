@@ -399,8 +399,11 @@ describe('ほかの動きを変えない', () => {
     await p.update(DOC);
     const shown = root.textContent ?? '';
     const plain = document.createElement('div');
-    // lineToken を渡さない今までの描画と、文字が同じ
+    // lineToken を渡さない今までの描画と、文字が同じ（要素の間の空白の違いは問わない。設計メモ「曖昧な点と解釈」）
     plain.innerHTML = renderMarkdown(DOC);
-    expect(shown).toBe(plain.textContent);
+    const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
+    expect(squash(shown)).toBe(squash(plain.textContent ?? ''));
+    // 空白以外の文字は 1 つも増えも減りもしない
+    expect(shown.replace(/\s/g, '')).toBe((plain.textContent ?? '').replace(/\s/g, ''));
   });
 });

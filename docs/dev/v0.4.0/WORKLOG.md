@@ -53,3 +53,4 @@
   - 既存のテストは変えていない
 - 外部の事実: marked 18.4.4 の `Marked#lexer`・`Marked#parser`・`TokensList`・`Tokens.HTML` の形 — `node_modules/marked/lib/marked.d.ts`（package-lock.json の版、2026-12-28）。`space`・`def`・`html` のトークンの `raw` の実際の形 — jsdom の Vitest で実行した結果（2026-12-28）。ほかは §7.1
 - 未解決: なし。型検査の残りは、まだ無い `src/core/line-map`、`renderMarkdown` の `lineToken`、`Preview.lines` のエラーだけ（実装の後に消える）
+- テストレビューへの対応: 採用 1 件・却下 1 件。採用は「画面の文字」のテストを、要素の間の空白をならして比べる形に（空白以外の文字は厳密に比べる）。却下は `lineAtTop` の有限性の確かめの抜けの指摘で、今のテストに既にある。詳しくは設計メモの「テストレビューへの対応」
