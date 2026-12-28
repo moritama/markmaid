@@ -164,3 +164,19 @@
   - `src/ui/editor.ts` では `@codemirror/language` の `HighlightStyle`・`syntaxHighlighting` と `@lezer/highlight` の `tags` を用い、`defaultHighlightStyle` と同一の順番・タグ・色以外の指定を保ったまま `color` のみ `var(--cm-*)` を参照する `colors` を定義し、`{ fallback: true }` および `themeType` を付けずに `extensions` に追加した
   - T07 の `Compartment` / `matchLook`、取り消し履歴、スクロール連動、`EditorView.theme` には手を加えなかった
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
+
+## T05 設計  (2026-12-28 19:15)
+- 変更ファイル: docs/dev/v0.4.0/design/T05.md, tests/commands.test.ts, tests/menu-commands-static.test.ts, tests/editor-find-panel.test.ts, tests/menu-wiring.test.ts, tests/menu-rust.test.ts
+- 判断したこと:
+  - `createCommandGate` は、操作ごとに「最後に通した時刻と道」を覚える。別の道から `経過 < 300` なら `false`（299 は断る、300 は通す）。断ったものは覚え直さない。同じ道からの繰り返しは通し、時刻を覚え直す（続く別の道は、最後に通した時刻から数える）
+  - `Workspace.openFind()` は、編集モードでエディタが出ているときだけ `editor.openFind?.()` を呼ぶ。閲覧モードではエディタを読み込まない（H12）。編集から閲覧に戻した後も呼ばない（隠れたエディタにフォーカスが移るため。安全側の解釈）
+  - ボタンは gate に通さない（gate の道は `'key' | 'menu'` だけ）。`setFolderMenu(true)` は、メニュー・ボタン・前のフォルダの復元のどれでフォルダが開いても呼ぶ（`renderSidebar` で 1 回だけ、の方針）
+  - `src/platform/tauri-commands.ts` は import しない決まりなので、`listen('markmaid://menu'`・`isCommand`・`invoke('set_folder_menu', { open })` をソースの文字で確かめる。`main.ts` の動きは、`tauri-commands` を偽物にして確かめる
+  - Rust はソースの文字で確かめる。`MenuItem::with_id` の引数を読み、Windows は id・`\t` の後ろのキーの文字・accelerator が `None`、macOS は accelerator の値を見る。文言の一字一句は見ない。「一覧を出す・隠す」の項目を覚える所は、メニューの関数の中に直接か、`FolderMenuItem` を使う別の関数を呼ぶ形のどちらでもよいとした
+  - Windows の「バージョン情報」は `AboutMetadata` を `Some` で渡さないと何も出ない（muda 0.22.3 のソース）。編集の項目の既定の文字は英語なので、`Some("<日本語>")` を渡す。`set_folder_menu` は安全側で `async fn` をすすめた
+  - 時間は、`main.ts` を読み込む前に `performance.now`・`Date.now` を手で進める時計に差し替えて決める（実際の時間は待たない）。`vi.waitFor` はこの 2 つを使わないことを確かめた
+  - テストが正しい実装で通ることを、コミットしない試作（`.agy-out/proto-T05/`。`src/` は変えていない。vitest の設定の alias で、テストの import を試作に向けた）で確かめた。新しい JS のテスト 3 ファイル 60 件が通り、試作の `main.ts` で既存のテストを含む全 75 ファイル（静的な 2 ファイルを除く）が通った。静的な 2 ファイル 50 件は、試作の `main.rs`・`tauri-commands.ts` を置いた場所を作業場所にして通した。試作をわざと壊す（gate を外す・`setFolderMenu` を呼ばない・`.catch` を外す）と、対応するテストがそれぞれ 10 件・5 件・2 件落ちることも確かめた
+  - 今のコードでは、新しい 5 ファイルのテストは「機能がまだ無い」理由で失敗する（`src/core/commands` が無い、`openFind` が無い、`onMenuCommand` が呼ばれない、`tauri-commands.ts` が無い、`main.rs` にメニューが無い）。今のままでも通るのは、変えないことの見張り（`tauri-menu.ts` などに足さない、`macos_menu` と `RunEvent::Opened` の `#[cfg]` を残す、権限を変えない、`onMenuCommand` が失敗しても動く）だけ。`npx tsc --noEmit` の残りは、まだ無い `src/core/commands` と `openFind` だけ
+  - 既存のテストは変えていない
+- 外部の事実: §7.1。`MenuItem::with_id`・`set_enabled`・`PredefinedMenuItem::about`・`AboutMetadata`・`Builder::build` でメニューの関数を呼ぶ時期・`package_info()` — `Cargo.lock` の版の `tauri` 2.13.1・`tauri-utils` 2.11.1 のソース（2026-12-28）。Windows の `about` と既定の文字 — `muda` 0.22.3 のソース（2026-12-28）。`listen`・`invoke` が async — `@tauri-apps/api` 2.13.0 のソース（2026-12-28）。同期のコマンドの中で `set_enabled` を呼んで止まらないか、macOS で本当に 2 回届くか — 未確認（安全側にし、朝の目視で確かめる）
+- 未解決: なし
