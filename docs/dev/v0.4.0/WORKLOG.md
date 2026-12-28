@@ -104,3 +104,8 @@
   - 既存のテストは変えていない
 - 外部の事実: CodeMirror（`@codemirror/view` 6.44.4）の `scrollDOM`・`documentTop`・`lineBlockAtHeight`（`readMeasured` で測り直す）・`lineBlockAt`・`BlockInfo` — `node_modules/@codemirror/view/dist/`（package-lock.json の版、2026-12-28）。`historyKeymap` の Mod-u — `node_modules/@codemirror/commands/dist/index.js`（2026-12-28）。Vitest 5.1.2 の偽のタイマーが `requestAnimationFrame`・`performance.now` も進めること、jsdom に `ResizeObserver` が無いこと — 実行した結果（2026-12-28）。`ResizeObserver` のコールバックの形・`requestAnimationFrame` — MDN（2026-12-28）。要素の `scroll` が親へ伝わるか・プログラムでの `scrollTop` の変更で `scroll` が届くかは MDN に無く未確認（受け手は `scroller` そのものに付ける）
 - 未解決: なし。型検査（`npx tsc --noEmit`）の残りは、まだ無い `src/ui/scroll-sync` と、`EditorHandle` にまだ無い `scroller`・`lineAt`・`topOf`・`revealCursor`、それに伴う暗黙の `any`（`SyncSide` の型が無いため）だけ（実装の後に消える）
+- テストレビューへの対応（採否とロック）: 採用 8 件・却下 0 件
+  - 跳ね返り止め・先頭・最後の 1 画面・末尾の境界を両方向に。`moveTo` の後の跳ね返り、読み戻した値で比べること（scrollTop を 10 px ごとに丸める偽の要素）、続く 3 フレームを 1 フレームずつ（`align` を直接呼んだ場合も）、閲覧 → 編集で数フレーム合わせてから `revealCursor`、待つ間に編集モードの別のタブへ移った場合、`forgetTab` で行を捨てることのテストを足した。テストのコメントから版の文字列を含むパスを消した
+  - `showTab` では `revealCursor` を呼ばないと決めた（設計メモ 解釈 19）
+  - 試作（`.agy-out/proto3/`）で、全テスト 68 ファイル・1573 件が通ることを確かめた。試作をわざと壊す（跳ね返り止めを外す・設定した値を覚える・フレームの数を変える・世代を見ない・`forgetTab` で行を捨てない）と、足したテストがそれぞれ落ちることも確かめた（試作は元に戻した）
+  - 今のコードでは、新しいテストは期待どおり失敗する（scroll-sync.test.ts はモジュールが無く読み込めない。workspace-sync.test.ts・editor-scroll.test.ts は 41 件中 30 件が失敗）。`npx tsc --noEmit` の残りは、まだ無い `src/ui/scroll-sync`・`EditorHandle` の項目と、それに伴う暗黙の `any` だけ。試作の scroll-sync を入れると、新しい 2 ファイルは型のエラー 0 件

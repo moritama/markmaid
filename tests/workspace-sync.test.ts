@@ -6,7 +6,7 @@ import { createWorkspace, type CreateEditor, type EditorHandle } from '../src/ui
 // jsdom には大きさが無いので、scrollTop・scrollHeight・clientHeight・getBoundingClientRect を持つ偽の要素で書く。
 // 時間は偽のタイマーで進める（requestAnimationFrame と performance.now も偽のタイマーが進める）。
 // setMode・showTab の Promise が、続くフレームの合わせ直しを待つかどうかは決めない。だから、先に時間を進めてから待つ（done）。
-// 期待値の計算は、設計メモ docs/dev/v0.4.0/design/T03.md の「テスト一覧」の下の式のとおり。
+// 期待値の計算は、T03 の設計メモの「テスト一覧」の下の式のとおり。
 
 const TOTAL = 200; // 元の文書の行数
 /** 編集モードに切り替えた・タブを出した後、数フレームの合わせ直しが終わるまで待つ時間（設計メモ「仕様の解釈」） */
@@ -94,6 +94,8 @@ function setup(opts: Options = {}) {
   const e = box(() => TOTAL * 20, 500);
   /** revealCursor が呼ばれたときの、編集画面の scrollTop */
   const revealedAt: number[] = [];
+  /** revealCursor が呼ばれたときの、表示画面の scrollTop */
+  const revealedView: number[] = [];
   const handle = {
     setText: (_t: string): void => {},
     focus: (): void => {},
@@ -106,6 +108,7 @@ function setup(opts: Options = {}) {
           topOf: (l: number): number => l * 20,
           revealCursor: (): void => {
             revealedAt.push(e.scrollTop);
+            revealedView.push(v.scrollTop);
           },
         }),
   };
@@ -134,6 +137,7 @@ function setup(opts: Options = {}) {
     pane,
     layout,
     revealedAt,
+    revealedView,
     update,
     /** 利用者がエディタに打った */
     type: (t: string): void => {
@@ -170,6 +174,25 @@ describe('閲覧と編集の切り替え（§4.4、H8、T03 うまくいく場�
     await done(s.ws.setMode('edit'));
     expect(s.revealedAt.length).toBeGreaterThan(0);
     for (const at of s.revealedAt) expect(at).toBeCloseTo(1500, 3);
+  });
+
+  it('編集画面を出した後のフレームで表示画面の高さが変わっても、続くフレームで合わせ直し、その後に revealCursor を呼ぶ', async () => {
+    const s = setup();
+    await done(s.ws.showTab(1, 'a', 'view'));
+    scroll(s.v, 2250); // 広い表示で 75 行目
+    const switching = s.ws.setMode('edit');
+    await wait(0); // エディタの読み込みが終わり、編集画面が出て、最初に合わせる
+    vi.advanceTimersToNextFrame(); // 1 フレーム目
+    await wait(0);
+    // 1 フレーム目の後に、表示画面の 1 行の高さが変わった（図が新しい幅で描き直された）
+    s.layout.narrow = 50;
+    await done(switching);
+    expect(s.v.scrollTop).toBeCloseTo(3750, 3); // 75 × 50
+    expect(s.e.scrollTop).toBeCloseTo(1500, 3);
+    expect(s.revealedAt.length).toBeGreaterThan(0);
+    // revealCursor は、合わせ直しが終わった後に呼ぶ
+    expect(s.revealedView.at(-1)).toBeCloseTo(3750, 3);
+    expect(s.revealedAt.at(-1)).toBeCloseTo(1500, 3);
   });
 
   it('編集モードでは両方向に連動する', async () => {
@@ -263,6 +286,28 @@ describe('エディタの読み込みを待つ間（§4.4、T03 うまくいか�
     await done(switching);
     expect([s.pane.hidden, s.e.scrollTop, s.v.scrollTop, s.revealedAt.length]).toEqual([true, 0, 0, 0]);
   });
+
+  it('待つ間に編集モードの別のタブへ移ったら、前のタブの行で合わせず、移った先のタブの位置になる。revealCursor も呼ばない', async () => {
+    const ready = deferred<void>();
+    const s = setup({ load: () => ready.promise });
+    await done(s.ws.showTab(2, 'b', 'view'));
+    scroll(s.v, 900); // タブ 2 は、広い表示で 30 行目
+    await done(s.ws.showTab(1, 'a', 'view'));
+    scroll(s.v, 1500); // タブ 1 は 50 行目
+    const switching = s.ws.setMode('edit');
+    await wait(50);
+    const moving = s.ws.showTab(2, 'b', 'edit');
+    await wait(50);
+    ready.resolve();
+    await done(switching);
+    await done(moving);
+    expect(s.pane.hidden).toBe(false);
+    // タブ 2 の 30 行目（タブ 1 の 50 行目なら、編集 1000・表示 2000）
+    expect(s.e.scrollTop).toBeCloseTo(600, 3); // 30 × 20
+    expect(s.v.scrollTop).toBeCloseTo(1200, 3); // 30 × 40（狭い表示）
+    // revealCursor は閲覧 → 編集の切り替えでだけ呼ぶ。取り消された切り替えでも、タブの切り替えでも呼ばない
+    expect(s.revealedAt.length).toBe(0);
+  });
 });
 
 describe('タブの切り替え（§4.4、T03 うまくいく場合）', () => {
@@ -293,6 +338,19 @@ describe('タブの切り替え（§4.4、T03 うまくいく場合）', () => {
     await done(s.ws.showTab(2, 'b', 'edit'));
     expect(s.e.scrollTop).toBeCloseTo(600, 3);
     expect(s.v.scrollTop).toBeCloseTo(1500, 3); // 30 × 50
+  });
+
+  it('forgetTab(id) は、編集モードで覚えた行も捨てる（同じ id を編集モードで開き直すと、両方とも先頭）', async () => {
+    const s = setup();
+    await done(s.ws.showTab(1, 'a', 'edit'));
+    scroll(s.e, 1600); // タブ 1 は 80 行目
+    await wait(QUIET_MS);
+    await done(s.ws.showTab(2, 'b', 'edit'));
+    scroll(s.e, 600);
+    await wait(QUIET_MS);
+    s.ws.forgetTab(1);
+    await done(s.ws.showTab(1, 'a', 'edit'));
+    expect([s.e.scrollTop, s.v.scrollTop]).toEqual([0, 0]);
   });
 
   it('戻った後も連動する', async () => {
