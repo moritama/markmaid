@@ -167,8 +167,9 @@ interface Look {
 const lookOf = (decls: Map<string, string>, dark: boolean): Look => {
   const bg = dark ? BG_DARK : over(parseColor(resolve('var(--bg)', false)), [255, 255, 255]);
   const color = over(parseColor(resolve(decls.get('color') ?? 'var(--fg)', dark)), bg);
+  // 宣言の書き順は見た目に関わらないので、プロパティ名の順に並べてから詰める（比べるときに順番に頼らない）
   const rest: Record<string, string> = {};
-  for (const [k, v] of decls) {
+  for (const [k, v] of [...decls].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     if (k === 'color') continue;
     let n = v.replace(/\s*!important$/, '').replace(/\s+/g, ' ').toLowerCase();
     if (k === 'font-weight' && n === '700') n = 'bold';

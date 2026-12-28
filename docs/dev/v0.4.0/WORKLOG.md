@@ -153,5 +153,6 @@
   - テストが正しい実装で通ることを、コミットしない試作（`.agy-out/proto/`。`src/` は変えていない）で確かめた。新しいテスト 19 件と総合チェックの T08 の 3 件が通った
   - 今のコードでは 19 件中 13 件が「既定の色のまま」の理由で失敗する。残りの 6 件（明るい表示の見た目・暗い表示の色のほかの指定・外観の切り替え・コードのブロック）は、今までと変えないことの見張りで、今も通る。`npx tsc --noEmit` は誤り 0 件
   - 既存のテストは変えていない
+  - テストレビューへの対応（2026-12-28）: 採用 1 件・却下 0 件。色のほかの宣言の比べ方が、宣言の書き順に頼っていた（overfit）ので、`lookOf` でプロパティ名の順に並べてから比べるようにした。直した後も実装の前は 19 件中 13 件が失敗・6 件が通り、`npx tsc --noEmit` は誤り 0 件。並べ替えた後のテストを試作で流すことは、権限の都合で未実行
 - 外部の事実: `defaultHighlightStyle` の中身と `fallback` の扱い、`highlightingFor` — `@codemirror/language` 6.13.1 のソース。カーソルの行 `#99eeff33` — `@codemirror/view` 6.44.4 のソース。コントラスト比の式と 4.5:1 — <https://www.w3.org/TR/WCAG21/>（2026-12-28）。`light-dark()` — <https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark>（2026-12-28）。WKWebView で `light-dark()` が使える版は未確認（今の `style.css` がすでに使っている）
 - 未解決: なし
