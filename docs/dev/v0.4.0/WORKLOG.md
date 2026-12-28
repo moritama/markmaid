@@ -194,3 +194,17 @@
   - `src/main.ts` では `createCommandGate(() => performance.now())` を 1 つだけ作成し、キーとメニューを `runCommand` に統合した（編集モードの Mod+F とボタン操作は従来どおりゲートを通さず、`onMenuCommand`・`setFolderMenu` の失敗は `.catch(() => {})` で受けた）。また `renderSidebar()` でフォルダが開かれた際に 1 回だけ `setFolderMenu(true)` を呼ぶようにした
   - `src-tauri/src/main.rs` では `FolderMenuItem` 状態と `async fn set_folder_menu` コマンドを追加し、`QUIT_ID`・`CLOSE_TAB_ID`・`CLOSE_TAB_EVENT`・`request_quit` の macOS 専用 `#[cfg]` を外して共通 `on_menu` で振り分け、`windows_menu`（`#[cfg_attr(not(windows), allow(dead_code))]`・accelerator すべて `None::<&str>`・`AboutMetadata` 付き `about`）と `macos_menu`（`#[cfg(target_os = "macos")]` 維持）を実装した
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルド / cargo check はスクリプト側で実行）
+
+## T06 設計  (2026-12-28 19:41)
+- 変更ファイル: docs/dev/v0.4.0/design/T06.md, tests/readme.test.ts, tests/release.test.ts
+- 判断したこと:
+  - README の確かめは `tests/readme.test.ts` に足した（§6 T06 の指定）。今までと同じく、要る語が同じ 1 行にあることを見る。「できないこと」の中の行（「フォルダ一覧からの新規作成…」）で、できることの説明が通らないよう、「できないこと」を除いた行を取る道具 `outsideCannotOf` を足し、見本の文で道具そのものも確かめた
+  - 足した項目: 一覧の未保存の印（一覧・未保存・●／太字）、スクロールの連動（編集・連動、両方向）、切り替えても同じ所、新規作成、名前を付けて保存、キーの表の 2 行（Cmd+N / Ctrl+N、Cmd+Shift+S / Ctrl+Shift+S）、Windows と macOS のメニュー（ファイル・編集・表示）、「できないこと」に H14 の残り（連動を切る設定、カーソルの行の強調、最近使ったファイル、メニューの項目の入れ替え）
+  - うまくいかない場合: 2 行の macOS の列に Ctrl・Windows の列に Cmd を書かない、保存の行を残す、「できないこと」の新規作成は一覧からだけ、名前を付けて保存と連動そのものを「できないこと」に挙げない
+  - H14 の 9 項目は、どれも利用者が「あるかもしれない」と思う機能なので、すべて利用者に関係するものとした
+  - 版は、テストに今回の版を書かず（§K3）、`package.json` の版が v0.3.0（`[0, 3, 0]`）より新しいことを `tests/release.test.ts` に足した。5 か所がそろうことは今のテストが見ている
+  - 起動時の JS の検査は、今の `tests/check-bundle.test.ts`「今のビルド（dist/）で合格する」と、`npm run build` の最後の検査で足りるので、テストを足さない。設計の時点の `dist/`（T05 のビルド）では通っている
+  - 今の README では、新しいケース 16 件（README）と 1 件（版）が「まだ書いていない・版が上がっていない」理由で失敗することを確かめた。試作の README（`.agy-out/proto-T06/README.md`。コミットしない）で `tests/readme.test.ts` の 77 件が通ることも確かめた
+  - `npx tsc --noEmit` は誤り無し。既存のテストの期待値は変えていない
+- 外部の事実: なし
+- 未解決: なし

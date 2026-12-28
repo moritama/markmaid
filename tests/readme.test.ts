@@ -349,3 +349,157 @@ describe('README:「できないこと」に H14 のうち利用者に関係す�
     expect(cannotPart().some((l) => /編集/.test(l) && /チェック/.test(l))).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------- 指示書 §6 T06（この版の動き）
+// 一覧の未保存の印・スクロールの連動・切り替えても同じ所・新規作成・名前を付けて保存・Windows と macOS のメニュー・
+// キーの表の 2 行・「できないこと」に H14 の残り。言い回しは決めない。要る語が「同じ 1 行」にあることを見る。
+// 「できないこと」の中の行（例:「フォルダ一覧からの新規作成…はできません」）では、できることの説明として通らないようにする。
+// 書き方の約束は設計メモ T06「実装の方針」。
+
+const macShiftS = /(?:Cmd|Command|⌘)\s*[+＋]?\s*(?:Shift|⇧)\s*[+＋]?\s*S(?![A-Za-z])/;
+const ctrlShiftS = /Ctrl\s*[+＋]\s*Shift\s*[+＋]\s*S(?![A-Za-z])/;
+/** Cmd・Command・⌘ のどれか（macOS だけのキー） */
+const anyCmd = /Cmd|Command|⌘/;
+
+/** 「できないこと」の部分（cannotPartOf と同じ範囲）を除いた行 */
+const outsideCannotOf = (ls: string[]): string[] => {
+  let start = -1;
+  ls.forEach((l, i) => {
+    if (/^\s*#/.test(l) ? /できないこと/.test(l) : /\*\*[^*\n]*できないこと[^*\n]*\*\*/.test(l)) start = i;
+  });
+  if (start < 0) return ls.slice();
+  const rest = ls.slice(start + 1);
+  const endInRest = rest.findIndex((l) => /^#{1,2}\s/.test(l));
+  const end = endInRest < 0 ? ls.length : start + 1 + endInRest;
+  return [...ls.slice(0, start + 1), ...ls.slice(end)];
+};
+const outsideCannot = (): string[] => outsideCannotOf(lines());
+
+describe('道具そのものの確かめ（T06。見本の文で）', () => {
+  it('outsideCannotOf: 「できないこと」の部分だけを除く。見出しの形でも。無ければ全部', () => {
+    const a = ['## できること・できないこと', '- **できること**:', '  - x', '- **できないこと**:', '  - y', '  - z', '## 次', '- w'];
+    expect(outsideCannotOf(a)).toEqual(['## できること・できないこと', '- **できること**:', '  - x', '- **できないこと**:', '## 次', '- w']);
+    const b = ['# t', '## できないこと', '- y', '### 細目', '- z'];
+    expect(outsideCannotOf(b)).toEqual(['# t', '## できないこと']);
+    const c = ['## 使い方', '- a'];
+    expect(outsideCannotOf(c)).toEqual(c);
+  });
+
+  it('Shift+S の正規表現: Cmd+Shift+S・⌘⇧S・Ctrl+Shift+S に当たり、Cmd+S・Ctrl+S には当たらない', () => {
+    expect(macShiftS.test('Cmd+Shift+S')).toBe(true);
+    expect(macShiftS.test('⌘⇧S')).toBe(true);
+    expect(macShiftS.test('Cmd+S')).toBe(false);
+    expect(macShiftS.test('Cmd+Shift+Space')).toBe(false);
+    expect(ctrlShiftS.test('Ctrl+Shift+S')).toBe(true);
+    expect(ctrlShiftS.test('Ctrl+S')).toBe(false);
+    // 今までの Cmd+S・Ctrl+S の正規表現は、Shift 付きには当たらない（保存の行と名前を付けて保存の行を取り違えない）
+    expect(macKey('S').test('Cmd+Shift+S')).toBe(false);
+    expect(ctrlKey('S').test('Ctrl+Shift+S')).toBe(false);
+  });
+});
+
+describe('README: 一覧の未保存の印（§3、H6）', () => {
+  it('一覧で、未保存のファイルに印（● か 太字）が付くことが、同じ行に書いてある', () => {
+    expect(outsideCannot().some((l) => /一覧/.test(l) && /未保存/.test(l) && /●|太字/.test(l))).toBe(true);
+  });
+});
+
+describe('README: スクロールの連動と、切り替えたときの位置（§4、H7・H8）', () => {
+  it('編集モードで、編集画面と表示画面のスクロールが連動することが、同じ行に書いてある', () => {
+    expect(
+      outsideCannot().some((l) => /スクロール/.test(l) && /編集/.test(l) && /連動|合わせ|そろ|追従|ついて/.test(l)),
+    ).toBe(true);
+  });
+
+  it('連動は、どちらを動かしても働く（両方向）ことが、スクロールと同じ行に書いてある', () => {
+    expect(outsideCannot().some((l) => /スクロール/.test(l) && /どちら|両方|互い|双方/.test(l))).toBe(true);
+  });
+
+  it('閲覧と編集を切り替えても同じ所を見せることが、同じ行に書いてある', () => {
+    expect(
+      outsideCannot().some((l) => /切り替/.test(l) && /同じ(?:所|ところ|位置|場所|箇所)|読んでいた(?:所|ところ|位置|場所)/.test(l)),
+    ).toBe(true);
+  });
+});
+
+describe('README: 新規作成と、名前を付けて保存（§5.1、H9・H10）', () => {
+  it('新規作成の説明が、「できないこと」の外にある（「無題」かタブと同じ行）', () => {
+    expect(outsideCannot().some((l) => /新規作成/.test(l) && /無題|タブ/.test(l))).toBe(true);
+  });
+
+  it('名前を付けて保存の説明が、「できないこと」の外にある', () => {
+    expect(outsideCannot().some((l) => /名前を付けて保存/.test(l))).toBe(true);
+  });
+
+  it('「できないこと」で、新規作成ができないと書くのは一覧からのものだけ（H14）', () => {
+    expect(cannotPart().filter((l) => /新規作成/.test(l) && !/一覧/.test(l))).toEqual([]);
+  });
+
+  it('「できないこと」に、名前を付けて保存が挙がっていない', () => {
+    expect(cannotPart().filter((l) => /名前を付けて保存/.test(l))).toEqual([]);
+  });
+});
+
+describe('README: キーの表に 新規作成 と 名前を付けて保存 の行（§6 T06）', () => {
+  it('新規作成: macOS は Cmd+N、Windows は Ctrl+N', () => {
+    const rows = keyRows().filter((r) => /新規作成/.test(r.label));
+    expect(rows.length, '「新規作成」の行が無い').toBeGreaterThan(0);
+    expect(rows.some((r) => macKey('N').test(r.mac) && ctrlKey('N').test(r.win))).toBe(true);
+  });
+
+  it('名前を付けて保存: macOS は Cmd+Shift+S、Windows は Ctrl+Shift+S', () => {
+    const rows = keyRows().filter((r) => /名前を付けて保存/.test(r.label));
+    expect(rows.length, '「名前を付けて保存」の行が無い').toBeGreaterThan(0);
+    expect(rows.some((r) => macShiftS.test(r.mac) && ctrlShiftS.test(r.win))).toBe(true);
+  });
+
+  it('2 つの行の macOS の列に Ctrl を、Windows の列に Cmd を書いていない（macOS の Ctrl・Windows の Meta では動かない。§5.1）', () => {
+    const rows = keyRows().filter((r) => /新規作成|名前を付けて保存/.test(r.label));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((r) => /Ctrl/.test(r.mac) || anyCmd.test(r.win))).toEqual([]);
+  });
+
+  it('「保存」の行（Cmd+S / Ctrl+S）は、名前を付けて保存の行とは別に残っている', () => {
+    const rows = keyRows().filter((r) => !/名前を付けて保存/.test(r.label));
+    expect(rows.some((r) => /保存/.test(r.label) && macKey('S').test(r.mac) && ctrlKey('S').test(r.win))).toBe(true);
+  });
+});
+
+describe('README: Windows と macOS のメニュー（§5.3）', () => {
+  /** Finder の「メニューの「ファイル」→「情報を見る」」の行は、アプリのメニューの説明に数えない */
+  const appMenuLines = (): string[] => outsideCannot().filter((l) => /メニュー/.test(l) && !/情報を見る/.test(l));
+
+  it('Windows にもメニューがあることが、同じ行に書いてある', () => {
+    expect(appMenuLines().some((l) => /Windows/.test(l))).toBe(true);
+  });
+
+  it('macOS のメニューのことが、同じ行に書いてある', () => {
+    expect(appMenuLines().some((l) => /macOS/.test(l))).toBe(true);
+  });
+
+  it('メニューの「ファイル」「編集」「表示」の名前が、メニューと同じ行に書いてある', () => {
+    expect(appMenuLines().some((l) => /ファイル/.test(l) && /編集/.test(l) && /表示/.test(l))).toBe(true);
+  });
+});
+
+describe('README:「できないこと」に、この版の H14 のうち利用者に関係するもの', () => {
+  it('スクロールの連動を切る設定が無いことが、同じ行に書いてある', () => {
+    expect(cannotPart().some((l) => /連動|スクロール/.test(l) && /切|オフ|止め/.test(l))).toBe(true);
+  });
+
+  it('カーソルの行の強調が無いことが、同じ行に書いてある', () => {
+    expect(cannotPart().some((l) => /カーソル/.test(l) && /強調/.test(l))).toBe(true);
+  });
+
+  it('最近使ったファイルが無いことが書いてある', () => {
+    expect(cannotPart().some((l) => /最近/.test(l) && /ファイル/.test(l))).toBe(true);
+  });
+
+  it('メニューの項目の入れ替えができないことが、同じ行に書いてある', () => {
+    expect(cannotPart().some((l) => /メニュー/.test(l) && /入れ替え|並べ替え|変更|カスタマイズ/.test(l))).toBe(true);
+  });
+
+  it('「できないこと」に、スクロールの連動そのものが挙がっていない（挙げてよいのは、切る設定だけ）', () => {
+    expect(cannotPart().filter((l) => /連動|スクロール/.test(l) && !/切|オフ|止め/.test(l))).toEqual([]);
+  });
+});
