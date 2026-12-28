@@ -22,6 +22,8 @@ export interface EditorHandle {
   topOf?(line: number): number;
   /** カーソルが見えていなければ、見えている先頭の行へ移す。 */
   revealCursor?(): void;
+  /** エディタ内の検索パネルを開く。 */
+  openFind?(): void;
 }
 
 /** エディタ生成関数の型。 */
@@ -47,6 +49,8 @@ export interface Workspace {
   forgetTab(id: number): void;
   /** 再描画や onEdit を起こさず、保持テキストと読み込み済みエディタの中身だけをそろえる。 */
   syncText(text: string): void;
+  /** 編集モードでエディタが表示されていれば、エディタ内の検索パネルを開く。 */
+  openFind(): void;
 }
 
 /** プレビュー再描画までのデバウンス待ち時間（ミリ秒）。 */
@@ -361,6 +365,12 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
       if (editor !== null) {
         if (editor.sync) editor.sync(nextText);
         else editor.setText(nextText);
+      }
+    },
+
+    openFind(): void {
+      if (wanted === 'edit' && editor !== null && !editorPane.hidden) {
+        editor.openFind?.();
       }
     },
   };

@@ -184,3 +184,13 @@
   - 追加: main.ts に知らない名前が届いても何も起きないこと、編集モードの Ctrl+F を CodeMirror に任せること（`tests/menu-wiring.test.ts`）。`src/platform/tauri-commands.ts` を偽物の Tauri で動かすテスト（`tests/menu-commands-platform.test.ts`。新しいファイル）
   - 緩めた（仕様に書き方の決まりが無いため）: `about` の `AboutMetadata` の書き方（`tests/menu-rust.test.ts`）、`listen`・`invoke` の名前と引数の文字の直書き（`tests/menu-commands-static.test.ts`。動きは新しいテストで見る）
   - 試作（`.agy-out/proto-T05/`）で、変更した 4 ファイル 94 件が通ることを確かめた。`npx tsc --noEmit` の残りは、まだ無いモジュールと `openFind` だけ
+
+## T05 実装  (2026-12-28 19:40)
+- 変更ファイル: src/core/commands.ts, src/platform/tauri-commands.ts, src/ui/editor.ts, src/ui/workspace.ts, src/main.ts, src-tauri/src/main.rs
+- 判断したこと:
+  - `src/core/commands.ts` に `COMMANDS`・`isCommand`・`createCommandGate` を実装し、`isCommand` は `Set` 判定によりプロトタイプ名等を除外、`createCommandGate` は 300 ms 未満の別経路重複を抑止し拒否時は記録を更新しない形とした
+  - `src/platform/tauri-commands.ts` を新設し、`markmaid://menu` を `listen` して `isCommand` で検証する `onMenuCommand` と、`set_folder_menu` を `{ open }` で呼ぶ `setFolderMenu` を実装した（既存の `tauri-menu.ts`・`tauri-launch.ts`・`tauri-window.ts` には追加していない）
+  - `src/ui/editor.ts` に `@codemirror/search` の `openSearchPanel` を呼ぶ `openFind` を追加し、`src/ui/workspace.ts` の `Workspace.openFind()` は `wanted === 'edit' && editor !== null && !editorPane.hidden` のときのみ `editor.openFind?.()` を呼ぶようにした（閲覧時はエディタを読み込まない）
+  - `src/main.ts` では `createCommandGate(() => performance.now())` を 1 つだけ作成し、キーとメニューを `runCommand` に統合した（編集モードの Mod+F とボタン操作は従来どおりゲートを通さず、`onMenuCommand`・`setFolderMenu` の失敗は `.catch(() => {})` で受けた）。また `renderSidebar()` でフォルダが開かれた際に 1 回だけ `setFolderMenu(true)` を呼ぶようにした
+  - `src-tauri/src/main.rs` では `FolderMenuItem` 状態と `async fn set_folder_menu` コマンドを追加し、`QUIT_ID`・`CLOSE_TAB_ID`・`CLOSE_TAB_EVENT`・`request_quit` の macOS 専用 `#[cfg]` を外して共通 `on_menu` で振り分け、`windows_menu`（`#[cfg_attr(not(windows), allow(dead_code))]`・accelerator すべて `None::<&str>`・`AboutMetadata` 付き `about`）と `macos_menu`（`#[cfg(target_os = "macos")]` 維持）を実装した
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルド / cargo check はスクリプト側で実行）

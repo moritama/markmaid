@@ -1,5 +1,6 @@
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
+import { openSearchPanel } from '@codemirror/search';
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
 import { tags as t } from '@lezer/highlight';
 import { basicSetup, EditorView } from 'codemirror';
@@ -221,6 +222,9 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
     },
     focus(): void {
       view.focus();
+    },
+    openFind(): void {
+      openSearchPanel(view);
     },
     scroller: view.scrollDOM,
     lineAt,

@@ -1,3 +1,4 @@
+import { createCommandGate, type Command } from './core/commands';
 import { dirtyMarks } from './core/dirty-marks';
 import { createFolderTree } from './core/folder-tree';
 import { windowTitle } from './core/session';
@@ -6,6 +7,7 @@ import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/
 import { createTabs } from './core/tabs';
 import { toggleTask } from './core/tasks';
 import { appVersion } from './platform/tauri-app-info';
+import { onMenuCommand, setFolderMenu } from './platform/tauri-commands';
 import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
 import { tauriFileKey } from './platform/tauri-file-key';
@@ -132,6 +134,8 @@ function openFromFolder(relative: string): void {
 
 /** 最後にサイドバーを描画したときの「見ているパスと未保存パス集合」を表す鍵。 */
 let lastSidebarKey: string | null = null;
+/** メニューの「一覧を出す・隠す」を有効化済みかどうか。 */
+let folderMenuOn = false;
 
 /** タブ一覧から、ファイルパスを持つ未保存ドキュメントのパス一覧を返す。 */
 function dirtyPaths(): string[] {
@@ -163,6 +167,10 @@ function renderSidebar(): void {
   sidebarEl.hidden = !sidebarPrefs.visible;
   sidebarResizerEl.hidden = !sidebarPrefs.visible;
   sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
+  if (!folderMenuOn) {
+    folderMenuOn = true;
+    void setFolderMenu(true).catch(() => {});
+  }
   const rows = tree.rows();
   folderList.render(folder.name, rows, active, dirtyMarks(rows, paths));
 }
@@ -294,6 +302,60 @@ async function toggleMode(): Promise<void> {
   }
 }
 
+/** キーとメニューからの二重実行を抑止するゲート。 */
+const gate = createCommandGate(() => performance.now());
+
+/** フォルダ選択ダイアログを開き、選ばれた場合は一覧を表示する。 */
+function openFolder(): void {
+  void tree
+    .choose()
+    .then((opened) => {
+      if (opened) setSidebarVisible(true);
+    })
+    .catch(() => {
+      status.textContent = 'フォルダを開けませんでした。';
+    });
+}
+
+/** 操作コマンドをキー・メニュー共通の経路で実行する。 */
+function runCommand(command: Command): void {
+  switch (command) {
+    case 'new':
+      newFile();
+      break;
+    case 'open':
+      void tabs.openWithDialog();
+      break;
+    case 'open-folder':
+      openFolder();
+      break;
+    case 'save':
+      void tabs.save();
+      break;
+    case 'save-as':
+      void tabs.saveAs();
+      break;
+    case 'find':
+      if (tabs.state().mode === 'view') findBar.open();
+      else workspace.openFind();
+      break;
+    case 'toggle-mode':
+      void toggleMode();
+      break;
+    case 'toggle-sidebar':
+      if (tree.folder() !== null) setSidebarVisible(!sidebarPrefs.visible);
+      break;
+    case 'next-tab':
+      tabs.next();
+      break;
+    case 'previous-tab':
+      tabs.previous();
+      break;
+    default:
+      break;
+  }
+}
+
 window.addEventListener(
   'keydown',
   (e) => {
@@ -308,53 +370,40 @@ window.addEventListener(
     if (isFindKey(input, isMac)) {
       if (tabs.state().mode === 'view') {
         e.preventDefault();
-        findBar.open();
+        if (gate('find', 'key')) runCommand('find');
       }
       return;
     }
     if (isSidebarKey(input, isMac)) {
       if (tree.folder() !== null) {
         e.preventDefault();
-        setSidebarVisible(!sidebarPrefs.visible);
+        if (gate('toggle-sidebar', 'key')) runCommand('toggle-sidebar');
       }
       return;
     }
     const tabKey = tabKeyFor(input, isMac);
     if (tabKey !== null) {
       e.preventDefault();
-      if (tabKey === 'next-tab') tabs.next();
-      else if (tabKey === 'previous-tab') tabs.previous();
-      else if (tabKey === 'close-tab') void tabs.close(tabs.activeId());
+      if (tabKey === 'close-tab') void tabs.close(tabs.activeId());
+      else if (gate(tabKey, 'key')) runCommand(tabKey);
       return;
     }
     const fileKey = fileKeyFor(input, isMac);
     if (fileKey !== null) {
       e.preventDefault();
-      if (fileKey === 'new') newFile();
-      else void tabs.saveAs();
+      if (gate(fileKey, 'key')) runCommand(fileKey);
       return;
     }
     const shortcut = shortcutFor(input, isMac);
     if (shortcut === null) return;
     e.preventDefault();
-    if (shortcut === 'toggle-mode') void toggleMode();
-    else if (shortcut === 'open') void tabs.openWithDialog();
-    else if (shortcut === 'save') void tabs.save();
+    if (gate(shortcut, 'key')) runCommand(shortcut);
   },
   { capture: true },
 );
 toggleButton.addEventListener('click', () => void toggleMode());
 openButton.addEventListener('click', () => void tabs.openWithDialog());
-openFolderButton.addEventListener('click', () => {
-  void tree
-    .choose()
-    .then((opened) => {
-      if (opened) setSidebarVisible(true);
-    })
-    .catch(() => {
-      status.textContent = 'フォルダを開けませんでした。';
-    });
-});
+openFolderButton.addEventListener('click', () => openFolder());
 toggleSidebarButton.addEventListener('click', () => {
   if (tree.folder() === null) return;
   setSidebarVisible(!sidebarPrefs.visible);
@@ -399,6 +448,9 @@ appWindow.guardClose(() => tabs.confirmCloseAll()).catch(() => {
   status.textContent = '閉じる前の確かめを準備できませんでした。保存してから閉じてください。';
 });
 void onCloseTab(() => void tabs.close(tabs.activeId())).catch(() => {});
+void onMenuCommand((command) => {
+  if (gate(command, 'menu')) runCommand(command);
+}).catch(() => {});
 
 window.addEventListener('focus', () => {
   checkExternal();

@@ -7,6 +7,7 @@ mod paths;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use tauri::menu::MenuItem;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
@@ -18,6 +19,21 @@ const OPEN_FILES_EVENT: &str = "markmaid://open-files";
 /// 画面が取りに来るまで、開くファイルを貯めておく（画面の準備の前に届いた分を落とさない）
 #[derive(Default)]
 struct PendingFiles(Mutex<Vec<String>>);
+
+/// 「一覧を出す・隠す」のメニュー項目。フォルダを開いたら有効化する
+#[derive(Default)]
+struct FolderMenuItem(Mutex<Option<MenuItem<tauri::Wry>>>);
+
+/// フォルダの開閉状態に応じて「一覧を出す・隠す」メニュー項目の有効・無効を切り替える
+#[tauri::command]
+async fn set_folder_menu(app: tauri::AppHandle, open: bool) -> Result<(), String> {
+    let state = app.state::<FolderMenuItem>();
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(item) = guard.as_ref() {
+        item.set_enabled(open).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 
 /// 開けるファイルなら fs プラグインの範囲に 1 件だけ許可し、貯めて画面に知らせる
 fn queue_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, path: PathBuf) {
@@ -218,6 +234,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(PendingFiles::default())
         .manage(folders::OpenFolder::default())
+        .manage(FolderMenuItem::default())
         .invoke_handler(tauri::generate_handler![
             read_image,
             take_opened_files,
@@ -225,7 +242,8 @@ fn main() {
             choose_folder,
             restore_folder,
             list_folder,
-            allow_folder_file
+            allow_folder_file,
+            set_folder_menu
         ])
         .setup(|app| {
             // 相対パスは今のフォルダから見る。canonicalize は Windows で \\?\ になるため使わない
@@ -248,15 +266,16 @@ fn main() {
         });
 
     // macOS の既定の「終了」は、閉じる前の確かめを通らずに終わる。
-    // 「タブを閉じる」（Cmd+W）を画面へ送り、終了は「窓を閉じる」操作として受ける
+    // 「タブを閉じる」（Cmd+W）を画面へ送り、終了は「窓を閉じる」操作として受ける。
+    // Windows ではキーをメニューに登録せず（H11）、画面側のキー操作と共通経路へ流す
+    #[cfg(windows)]
+    let builder = builder
+        .menu(windows_menu)
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(macos_menu).on_menu_event(|app, event| {
-        if event.id() == QUIT_ID {
-            request_quit(app);
-        } else if event.id() == CLOSE_TAB_ID {
-            let _ = app.emit(CLOSE_TAB_EVENT, ());
-        }
-    });
+    let builder = builder
+        .menu(macos_menu)
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
 
     let app = builder
         .build(tauri::generate_context!())
@@ -275,17 +294,142 @@ fn main() {
     });
 }
 
-#[cfg(target_os = "macos")]
 const QUIT_ID: &str = "markmaid-quit";
-#[cfg(target_os = "macos")]
 const CLOSE_TAB_ID: &str = "markmaid-close-tab";
-#[cfg(target_os = "macos")]
 const CLOSE_TAB_EVENT: &str = "markmaid://close-tab";
+const MENU_EVENT: &str = "markmaid://menu";
 
-/// 既定のメニューと同じ項目で、終了だけを自分の項目にしたもの
+/// メニュー項目の選択イベントを終了・タブ閉じ・一般コマンドへ振り分ける
+fn on_menu(app: &tauri::AppHandle, id: &str) {
+    if id == QUIT_ID {
+        request_quit(app);
+    } else if id == CLOSE_TAB_ID {
+        let _ = app.emit(CLOSE_TAB_EVENT, ());
+    } else {
+        let _ = app.emit(MENU_EVENT, id);
+    }
+}
+
+/// 「一覧を出す・隠す」のメニュー項目を状態に保持する
+fn remember_folder_item(app: &tauri::AppHandle, item: &MenuItem<tauri::Wry>) {
+    if let Ok(mut slot) = app.state::<FolderMenuItem>().0.lock() {
+        *slot = Some(item.clone());
+    }
+}
+
+/// Windows 向けメニュー（キーは登録せず、\t の後ろに文字として表示する。H11）
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
+    let new_item = MenuItem::with_id(app, "new", "新規作成\tCtrl+N", true, None::<&str>)?;
+    let open_item = MenuItem::with_id(app, "open", "開く...\tCtrl+O", true, None::<&str>)?;
+    let open_folder_item =
+        MenuItem::with_id(app, "open-folder", "フォルダを開く...", true, None::<&str>)?;
+    let save_item = MenuItem::with_id(app, "save", "保存\tCtrl+S", true, None::<&str>)?;
+    let save_as_item = MenuItem::with_id(
+        app,
+        "save-as",
+        "名前を付けて保存...\tCtrl+Shift+S",
+        true,
+        None::<&str>,
+    )?;
+    let close_tab = MenuItem::with_id(
+        app,
+        CLOSE_TAB_ID,
+        "タブを閉じる\tCtrl+W",
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, QUIT_ID, "終了\tAlt+F4", true, None::<&str>)?;
+    let file = Submenu::with_items(
+        app,
+        "ファイル",
+        true,
+        &[
+            &new_item,
+            &open_item,
+            &open_folder_item,
+            &PredefinedMenuItem::separator(app)?,
+            &save_item,
+            &save_as_item,
+            &PredefinedMenuItem::separator(app)?,
+            &close_tab,
+            &quit,
+        ],
+    )?;
+
+    let find_item = MenuItem::with_id(app, "find", "検索\tCtrl+F", true, None::<&str>)?;
+    let edit = Submenu::with_items(
+        app,
+        "編集",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, Some("元に戻す"))?,
+            &PredefinedMenuItem::redo(app, Some("やり直す"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, Some("切り取り"))?,
+            &PredefinedMenuItem::copy(app, Some("コピー"))?,
+            &PredefinedMenuItem::paste(app, Some("貼り付け"))?,
+            &PredefinedMenuItem::select_all(app, Some("すべて選択"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &find_item,
+        ],
+    )?;
+
+    let toggle_mode = MenuItem::with_id(
+        app,
+        "toggle-mode",
+        "閲覧と編集の切り替え\tCtrl+E",
+        true,
+        None::<&str>,
+    )?;
+    let toggle_sidebar = MenuItem::with_id(
+        app,
+        "toggle-sidebar",
+        "一覧を出す・隠す\tCtrl+B",
+        false,
+        None::<&str>,
+    )?;
+    remember_folder_item(app, &toggle_sidebar);
+    let next_tab = MenuItem::with_id(app, "next-tab", "次のタブ\tCtrl+Tab", true, None::<&str>)?;
+    let previous_tab = MenuItem::with_id(
+        app,
+        "previous-tab",
+        "前のタブ\tCtrl+Shift+Tab",
+        true,
+        None::<&str>,
+    )?;
+    let view = Submenu::with_items(
+        app,
+        "表示",
+        true,
+        &[
+            &toggle_mode,
+            &toggle_sidebar,
+            &PredefinedMenuItem::separator(app)?,
+            &next_tab,
+            &previous_tab,
+        ],
+    )?;
+
+    let info = app.package_info();
+    let about = PredefinedMenuItem::about(
+        app,
+        Some("バージョン情報"),
+        Some(AboutMetadata {
+            name: Some(info.name.clone()),
+            version: Some(info.version.to_string()),
+            ..Default::default()
+        }),
+    )?;
+    let help = Submenu::with_items(app, "ヘルプ", true, &[&about])?;
+    Menu::with_items(app, &[&file, &edit, &view, &help])
+}
+
+/// 既定のメニューと同じ項目で、操作と終了を自分の項目にしたもの
 #[cfg(target_os = "macos")]
-fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
     let quit = MenuItem::with_id(app, QUIT_ID, "Markmaid を終了", true, Some("CmdOrCtrl+Q"))?;
     let app_menu = Submenu::with_items(
         app,
@@ -303,8 +447,35 @@ fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tau
             &quit,
         ],
     )?;
+    let new_item = MenuItem::with_id(app, "new", "新規作成", true, Some("CmdOrCtrl+N"))?;
+    let open_item = MenuItem::with_id(app, "open", "開く...", true, Some("CmdOrCtrl+O"))?;
+    let open_folder_item =
+        MenuItem::with_id(app, "open-folder", "フォルダを開く...", true, None::<&str>)?;
+    let save_item = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
+    let save_as_item = MenuItem::with_id(
+        app,
+        "save-as",
+        "名前を付けて保存...",
+        true,
+        Some("CmdOrCtrl+Shift+S"),
+    )?;
     let close_tab = MenuItem::with_id(app, CLOSE_TAB_ID, "タブを閉じる", true, Some("CmdOrCtrl+W"))?;
-    let file = Submenu::with_items(app, "ファイル", true, &[&close_tab])?;
+    let file = Submenu::with_items(
+        app,
+        "ファイル",
+        true,
+        &[
+            &new_item,
+            &open_item,
+            &open_folder_item,
+            &PredefinedMenuItem::separator(app)?,
+            &save_item,
+            &save_as_item,
+            &PredefinedMenuItem::separator(app)?,
+            &close_tab,
+        ],
+    )?;
+    let find_item = MenuItem::with_id(app, "find", "検索", true, Some("CmdOrCtrl+F"))?;
     let edit = Submenu::with_items(
         app,
         "編集",
@@ -317,13 +488,46 @@ fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tau
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &find_item,
         ],
+    )?;
+    let toggle_mode = MenuItem::with_id(
+        app,
+        "toggle-mode",
+        "閲覧と編集の切り替え",
+        true,
+        Some("CmdOrCtrl+E"),
+    )?;
+    let toggle_sidebar = MenuItem::with_id(
+        app,
+        "toggle-sidebar",
+        "一覧を出す・隠す",
+        false,
+        Some("CmdOrCtrl+B"),
+    )?;
+    remember_folder_item(app, &toggle_sidebar);
+    let next_tab = MenuItem::with_id(app, "next-tab", "次のタブ", true, Some("Ctrl+Tab"))?;
+    let previous_tab = MenuItem::with_id(
+        app,
+        "previous-tab",
+        "前のタブ",
+        true,
+        Some("Ctrl+Shift+Tab"),
     )?;
     let view = Submenu::with_items(
         app,
         "表示",
         true,
-        &[&PredefinedMenuItem::fullscreen(app, None)?],
+        &[
+            &toggle_mode,
+            &toggle_sidebar,
+            &PredefinedMenuItem::separator(app)?,
+            &next_tab,
+            &previous_tab,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+        ],
     )?;
     let window = Submenu::with_items(
         app,
@@ -338,7 +542,6 @@ fn macos_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tau
 }
 
 /// 終了の操作。窓があれば閉じる操作として送り（画面の確かめを通る）、無ければ終える
-#[cfg(target_os = "macos")]
 fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     match app.get_webview_window("main") {
         Some(window) => {
