@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { Marked } from 'marked';
+import { Marked, type Token, type TokensList } from 'marked';
 
 const escapeHtml = (s: string): string =>
   s
@@ -32,17 +32,63 @@ const marked = new Marked({
   },
 });
 
+/** 文字列に含まれる改行（LF）の数を数える。 */
+function countNewlines(s: string): number {
+  let count = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === 10) count++;
+  }
+  return count;
+}
+
+/** トークン先頭にある空白のみの行数を数える。 */
+function leadingBlankLines(raw: string): number {
+  const m = raw.match(/^(?:[ \t]*\r?\n)*/);
+  return m ? countNewlines(m[0]) : 0;
+}
+
+/**
+ * 最上位トークン列のうち space・def 以外の直前に、元の開始行を表す目印トークンを挿入する。
+ * 参照リンク解決のため、元の TokensList が持つ links を維持する。
+ */
+function insertLineMarkers(tokens: TokensList, lineToken: string): TokensList {
+  let line = 0;
+  const out: Token[] = [];
+  for (const token of tokens) {
+    if (token.type !== 'space' && token.type !== 'def') {
+      const startLine = line + leadingBlankLines(token.raw);
+      const attr = escapeHtml(`${lineToken}:${startLine}`);
+      out.push({
+        type: 'html',
+        block: true,
+        pre: false,
+        raw: '',
+        text: `<i data-line="${attr}"></i>`,
+      });
+    }
+    out.push(token);
+    line += countNewlines(token.raw);
+  }
+  return Object.assign(out, { links: tokens.links });
+}
+
 /**
  * Markdown を、画面に入れてよい HTML に変換する。
  * 画面に HTML を入れる道はこの関数だけにする（marked の出力は無害化されていない）。
  */
-export function renderMarkdown(source: string, options?: { taskToken?: string }): string {
+export function renderMarkdown(source: string, options?: { taskToken?: string; lineToken?: string }): string {
   const token = options?.taskToken;
+  const lineToken = options?.lineToken;
   activeTaskToken = token !== undefined ? token : null;
   activeTaskIndex = 0;
   let html: string;
   try {
-    html = marked.parse(source) as string;
+    if (lineToken === undefined) {
+      html = marked.parse(source) as string;
+    } else {
+      const tokens = marked.lexer(source);
+      html = marked.parser(insertLineMarkers(tokens, lineToken));
+    }
   } finally {
     activeTaskToken = null;
     activeTaskIndex = 0;

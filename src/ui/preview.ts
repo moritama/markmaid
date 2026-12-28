@@ -22,6 +22,7 @@ export interface PreviewDeps {
 export interface Preview {
   update(source: string): Promise<void>;
   setTasksEnabled?(enabled: boolean): void;
+  lines?(): { total: number; blocks: { line: number; element: Element }[] };
 }
 
 /**
@@ -73,12 +74,12 @@ function createTaskToken(): string {
 }
 
 /**
- * data-task 属性が現在のトークンに一致し、0 以上の整数番号を持つ場合にその番号を返す。
- * 文書に直接書かれた input や古いトークン・不正な形式の場合は null を返す。
+ * 指定属性が現在のトークンに一致し、0 以上の整数番号を持つ場合にその数値を返す。
+ * 文書に直接書かれた要素や古いトークン・不正な形式の場合は null を返す。
  */
-function parseTaskIndex(input: HTMLInputElement, token: string | null): number | null {
+function parseTokenNumber(el: Element, attr: string, token: string | null): number | null {
   if (token === null) return null;
-  const raw = input.getAttribute('data-task');
+  const raw = el.getAttribute(attr);
   if (raw === null) return null;
   const prefix = `${token}:`;
   if (!raw.startsWith(prefix)) return null;
@@ -95,11 +96,13 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
   let loading: Promise<MermaidApi> | null = null;
   let tasksEnabled = false;
   let currentTaskToken: string | null = null;
+  let total = 1;
+  let blocks: { line: number; element: Element }[] = [];
 
   const applyTaskState = (): void => {
     const canToggle = tasksEnabled && deps.onToggleTask !== undefined;
     for (const input of root.querySelectorAll<HTMLInputElement>('input')) {
-      const index = parseTaskIndex(input, currentTaskToken);
+      const index = parseTokenNumber(input, 'data-task', currentTaskToken);
       // 文書が直接持つ input は常に操作不可とし、marked が生成したチェックボックスのみ状態を切り替える
       input.disabled = index === null ? true : !canToggle;
     }
@@ -109,7 +112,7 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
     const target = e.target;
     if (!(target instanceof HTMLInputElement)) return;
     if (!tasksEnabled || !deps.onToggleTask) return;
-    const index = parseTaskIndex(target, currentTaskToken);
+    const index = parseTokenNumber(target, 'data-task', currentTaskToken);
     if (index === null) return;
 
     let ok = false;
@@ -150,12 +153,43 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
       applyTaskState();
     },
 
+    lines(): { total: number; blocks: { line: number; element: Element }[] } {
+      return {
+        total,
+        blocks: blocks
+          .filter((b) => root.contains(b.element))
+          .map((b) => ({ line: b.line, element: b.element })),
+      };
+    },
+
     async update(source: string): Promise<void> {
       const gen = ++generation;
       const taskToken = createTaskToken();
-      // 画面に入れる前に画像の src・srcset を外すため、一度 template 内で処理する
+      const lineToken = createTaskToken();
+      // 画面に入れる前に画像の src・srcset を外し、行の目印を読み取って取り除くため、一度 template 内で処理する
       const tpl = document.createElement('template');
-      tpl.innerHTML = renderMarkdown(source, { taskToken });
+      tpl.innerHTML = renderMarkdown(source, { taskToken, lineToken });
+
+      // 本物の目印のみを抽出し、各まとまりの直後の要素を記録してから DOM 上の目印を除去する
+      const realMarkers: { el: Element; line: number }[] = [];
+      const realSet = new Set<Element>();
+      for (const el of tpl.content.querySelectorAll('i[data-line]')) {
+        const line = parseTokenNumber(el, 'data-line', lineToken);
+        if (line !== null) {
+          realMarkers.push({ el, line });
+          realSet.add(el);
+        }
+      }
+      const nextBlocks: { line: number; element: Element }[] = [];
+      for (const { el, line } of realMarkers) {
+        const next = el.nextElementSibling;
+        if (next !== null && !realSet.has(next)) {
+          nextBlocks.push({ line, element: next });
+        }
+      }
+      for (const { el } of realMarkers) {
+        el.remove();
+      }
 
       const pendingImages: { img: HTMLImageElement; path: string }[] = [];
       for (const img of [...tpl.content.querySelectorAll('img')]) {
@@ -176,6 +210,8 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
       }
 
       root.replaceChildren(tpl.content);
+      total = source.split('\n').length;
+      blocks = nextBlocks;
       currentTaskToken = taskToken;
       applyTaskState();
       deps.onRender?.();
