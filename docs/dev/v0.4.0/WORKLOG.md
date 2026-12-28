@@ -213,3 +213,11 @@
   - 2: 名前を付けて保存・新規作成の説明は、キーの表の行を除いた行で見る（`proseOutsideCannot`）
   - 3: メニューの名前は、メニューと同じ 1 行でなく、メニューの説明のかたまり（下の箇条書き・表、見出しの節）で見る（`menuBlocksOf`。道具のケースも足した）。名前を書かない README まで通す緩め方は採らなかった
   - 実装の前なので 17 件が失敗することと、`npx tsc --noEmit` の誤りが無いことを確かめた。試作の README で `tests/readme.test.ts` の 78 件が通る
+
+## T06 実装  (2026-12-28 19:49)
+- 変更ファイル: README.md, package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock
+- 判断したこと:
+  - `package.json`・`package-lock.json`（先頭と `packages[""]` の 2 か所）・`src-tauri/Cargo.toml`（`[package]`）・`src-tauri/Cargo.lock`（`markmaid`）の版のみを `0.4.0` に更新し、`npm install` や `cargo update` は実行せず依存・`tauri.conf.json`・`src/`・`scripts/check-bundle.mjs` には触れなかった
+  - `README.md` は既存の記述・「保存」行・「開発」・「配布物の開き方」・「.md を Markmaid で開く設定」を保ったまま、使い方（新規作成・名前を付けて保存、閲覧と編集の切り替え時の位置維持、スクロールの連動、フォルダ一覧の未保存の印、Windows/macOS のメニュー）、キーの表の 2 行（新規作成・名前を付けて保存）、および「できないこと」（連動を切る設定、カーソルの行の強調、最近使ったファイルの一覧、メニューの項目の入れ替え）を追記した
+  - 既存の `dist/` に対して `node scripts/check-bundle.mjs` を実行し、起動時の JS が 159,841 バイト（上限 307,200 バイト以下）で CodeMirror と mermaid を含まないことを確認した（T06 は `src/` を変更しない）
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルド / cargo check はスクリプト側で実行）
