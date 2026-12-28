@@ -145,7 +145,8 @@ describe('render の marks: うまくいかない場合（§6 T01「使い回し
   });
 
   it('知らせの行（p）には付けない。一覧に無い relative の印は無視する', () => {
-    const rows = [row('a', 'folder', true), note('a', 1, '読み込めませんでした'), row('y.md', 'file')];
+    // §3「inside は閉じたフォルダの行」に合わせて、フォルダは閉じたまま（render が広げたフォルダの inside を捨てる実装も通す）
+    const rows = [row('a', 'folder'), note('a', 1, '読み込めませんでした'), row('y.md', 'file')];
     expect(() => list.render('d', rows, null, marksOf([['a', 'inside'], ['nothing.md', 'dirty']]))).not.toThrow();
     expect(root.querySelectorAll('[data-mark]')).toHaveLength(1);
     expect(markOf('a')).toBe('inside');

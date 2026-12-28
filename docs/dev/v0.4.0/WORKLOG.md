@@ -30,3 +30,4 @@
   - 既存のテストは変えていない
 - 外部の事実: `String.prototype.normalize` の形と、NFC・NFD の比較 — https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize（2026-12-28）。`font-weight: bold` は 700 — https://developer.mozilla.org/en-US/docs/Web/CSS/font-weight（2026-12-28）。`::before` の文字が `textContent` に入らないことは未確認（テストは jsdom で `textContent` を直接確かめる）
 - 未解決: なし。型検査は、まだ無い `src/core/dirty-marks` と、`render` の 4 つ目の引数のエラーだけ（実装の後に消える）。実装の後の型を、仮の実装で試すことはできなかった（書き込める場所の外になるため）。手で型を確かめた
+- テストレビューへの対応: 採用 2 件・却下 0 件（閉じたフォルダの中の .txt の結合テストを追加、知らせの行のテストのフォルダを閉じた状態に。詳しくは design/T01.md「テストレビューへの対応」）

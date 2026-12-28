@@ -96,6 +96,7 @@ const FILES: Record<string, string> = {
   '/d/c.md': '# う',
   [`/d/${NFC_NAME}`]: '# え',
   '/d/n.txt': 'てきすと',
+  '/d/s/n.txt': 'なかのてきすと',
   '/e/x.md': '# そと',
 };
 
@@ -397,6 +398,20 @@ describe('印を付けないもの（§6 T01「.txt・無題・フォルダの�
     type('てきすと!');
     await until(() => labels().some((l) => (l.textContent ?? '').includes('● n.txt')), 'n.txt が未保存になる');
     await settle();
+    expect(marked()).toEqual([]);
+  });
+
+  it('閉じたフォルダの中の .txt が未保存でも、そのフォルダに印は出ない', async () => {
+    // §3「数えるのは .md・.markdown だけ」。s は閉じたまま（/d/s/n.txt は s の中）
+    await start();
+    expect(row('s').getAttribute('aria-expanded')).not.toBe('true');
+    h.openFiles!(['/d/s/n.txt']);
+    await until(() => (document.querySelector('#preview')?.textContent ?? '').includes('なかのてきすと'), 's/n.txt を出す');
+    await toEdit();
+    type('なかのてきすと!');
+    await until(() => labels().some((l) => (l.textContent ?? '').includes('● n.txt')), 's/n.txt が未保存になる');
+    await settle();
+    expect(mark('s')).toBeNull();
     expect(marked()).toEqual([]);
   });
 
