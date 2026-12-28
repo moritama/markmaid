@@ -39,3 +39,17 @@
   - `FolderList.render` の第 4 引数 `marks` は省略可能（`ReadonlyMap<string, RowMark>`）とし、印が無い場合は `data-mark` 属性を外して既存の要素を再利用し、`aria-current` の比較にも `samePath` を使うようにした
   - `main.ts` では `activePath` と `dirtyPaths` のソート済み配列からなる `lastSidebarKey` を保持し、`sync()` では鍵が変わったときのみ `renderSidebar()` を呼ぶようにした（`tree` の `onChange` 等では引き続き毎回描画する）
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
+
+## T02 設計  (2026-12-28 09:39)
+- 変更ファイル: docs/dev/v0.4.0/design/T02.md, tests/line-map.test.ts, tests/markdown-lines.test.ts, tests/preview-lines.test.ts
+- 判断したこと:
+  - `lineToken` を渡さないときの「1 文字も違わない」は、今のコードで記録した出力と `toBe` で比べる。渡したときは、目印を除いた DOM を、要素の間の空白をならして比べる（渡したときの空白は §4.1 に無い）
+  - 同じ行・同じ位置の点が続くときの値は、前後の点の値の範囲のどれでもよいとした（§4.2 は有限であることだけを決めている）。点が 1 個のときは、どこでもその点の値
+  - 二分探索は「点が 10,000 個で `line`・`top` を 100 回未満」で確かめる
+  - 置き換わった図・画像は「含めないか、置き換わった後の要素」のどちらでもよいテストにした（`root` の中の要素だけ、それ以外の行が全部ある、順番）
+  - 目印の次に要素が無いまとまり（無害化で消えた HTML、HTML の要素の中で終わる）は、飛ばしてよいとした。後のまとまりの行がずれないことだけを確かめる
+  - `scrollTopFor` は `box.scrollTop` に左右されない
+  - テストが正しい実装で通ることを、コミットしない仮の実装（`src/` は変えていない）で確かめた。新しい 3 ファイルの 67 件と、既存の全テストが通った。仮の実装の無い今は、新しいテストは「機能がまだ無い」理由で失敗する
+  - 既存のテストは変えていない
+- 外部の事実: marked 18.4.4 の `Marked#lexer`・`Marked#parser`・`TokensList`・`Tokens.HTML` の形 — `node_modules/marked/lib/marked.d.ts`（package-lock.json の版、2026-12-28）。`space`・`def`・`html` のトークンの `raw` の実際の形 — jsdom の Vitest で実行した結果（2026-12-28）。ほかは §7.1
+- 未解決: なし。型検査の残りは、まだ無い `src/core/line-map`、`renderMarkdown` の `lineToken`、`Preview.lines` のエラーだけ（実装の後に消える）
