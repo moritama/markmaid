@@ -9,6 +9,20 @@
   --danger: light-dark(#cf222e, #ff7b72);
   --find-hit: light-dark(#fff1a8, #5c4b00);
   --find-current: light-dark(#ffb340, #b86200);
+  --cm-meta: light-dark(#404740, #b8bdc4);
+  --cm-keyword: light-dark(#708, #e5a6ff);
+  --cm-atom: light-dark(#219, #a5b4ff);
+  --cm-literal: light-dark(#164, #8fdcb0);
+  --cm-string: light-dark(#a11, #ffaaaa);
+  --cm-regexp: light-dark(#e40, #ffb38a);
+  --cm-def-var: light-dark(#00f, #a8c8ff);
+  --cm-local-var: light-dark(#30a, #c9b3ff);
+  --cm-type: light-dark(#085, #7fe0b8);
+  --cm-class: light-dark(#167, #8fd8e0);
+  --cm-special-var: light-dark(#256, #9fd0e8);
+  --cm-def-prop: light-dark(#00c, #b0c4ff);
+  --cm-comment: light-dark(#940, #e0b080);
+  --cm-invalid: light-dark(#f00, #ffa0a0);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }

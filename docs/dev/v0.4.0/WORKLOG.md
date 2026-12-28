@@ -156,3 +156,11 @@
   - テストレビューへの対応（2026-12-28）: 採用 1 件・却下 0 件。色のほかの宣言の比べ方が、宣言の書き順に頼っていた（overfit）ので、`lookOf` でプロパティ名の順に並べてから比べるようにした。直した後も実装の前は 19 件中 13 件が失敗・6 件が通り、`npx tsc --noEmit` は誤り 0 件。並べ替えた後のテストを試作で流すことは、権限の都合で未実行
 - 外部の事実: `defaultHighlightStyle` の中身と `fallback` の扱い、`highlightingFor` — `@codemirror/language` 6.13.1 のソース。カーソルの行 `#99eeff33` — `@codemirror/view` 6.44.4 のソース。コントラスト比の式と 4.5:1 — <https://www.w3.org/TR/WCAG21/>（2026-12-28）。`light-dark()` — <https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark>（2026-12-28）。WKWebView で `light-dark()` が使える版は未確認（今の `style.css` がすでに使っている）
 - 未解決: なし
+
+## T08 実装  (2026-12-28 18:58)
+- 変更ファイル: src/ui/style.css, src/ui/editor.ts
+- 判断したこと:
+  - `src/ui/style.css` の `:root` に、`defaultHighlightStyle` が使う 14 色それぞれに対応する `--cm-*` 変数（`light-dark(既定の明るい値, 暗い表示用の値)`）を追加した。暗い色はすべて背景 `--bg`（`#1e1f22`）およびカーソル行（`#99eeff33` を重ねた色）の両方で WCAG 2 コントラスト比 4.5 以上となる `#rrggbb` 値とした
+  - `src/ui/editor.ts` では `@codemirror/language` の `HighlightStyle`・`syntaxHighlighting` と `@lezer/highlight` の `tags` を用い、`defaultHighlightStyle` と同一の順番・タグ・色以外の指定を保ったまま `color` のみ `var(--cm-*)` を参照する `colors` を定義し、`{ fallback: true }` および `themeType` を付けずに `extensions` に追加した
+  - T07 の `Compartment` / `matchLook`、取り消し履歴、スクロール連動、`EditorView.theme` には手を加えなかった
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）

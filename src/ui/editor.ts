@@ -1,10 +1,38 @@
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown } from '@codemirror/lang-markdown';
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
+import { tags as t } from '@lezer/highlight';
 import { basicSetup, EditorView } from 'codemirror';
 import type { CreateEditor } from './workspace';
 
 /** 外部同期による更新を識別するアノテーション（onChange を発火させないため）。 */
 const syncAnnotation = Annotation.define<boolean>();
+
+/**
+ * 明るい表示・暗い表示の両方で読める構文強調の色定義。
+ * defaultHighlightStyle と同じ規則順・タグ構成を保ち、色は style.css の CSS 変数で切り替える。
+ */
+const colors = HighlightStyle.define([
+  { tag: t.meta, color: 'var(--cm-meta)' },
+  { tag: t.link, textDecoration: 'underline' },
+  { tag: t.heading, textDecoration: 'underline', fontWeight: 'bold' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strong, fontWeight: 'bold' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: t.keyword, color: 'var(--cm-keyword)' },
+  { tag: [t.atom, t.bool, t.url, t.contentSeparator, t.labelName], color: 'var(--cm-atom)' },
+  { tag: [t.literal, t.inserted], color: 'var(--cm-literal)' },
+  { tag: [t.string, t.deleted], color: 'var(--cm-string)' },
+  { tag: [t.regexp, t.escape, t.special(t.string)], color: 'var(--cm-regexp)' },
+  { tag: t.definition(t.variableName), color: 'var(--cm-def-var)' },
+  { tag: t.local(t.variableName), color: 'var(--cm-local-var)' },
+  { tag: [t.typeName, t.namespace], color: 'var(--cm-type)' },
+  { tag: t.className, color: 'var(--cm-class)' },
+  { tag: [t.special(t.variableName), t.macroName], color: 'var(--cm-special-var)' },
+  { tag: t.definition(t.propertyName), color: 'var(--cm-def-prop)' },
+  { tag: t.comment, color: 'var(--cm-comment)' },
+  { tag: t.invalid, color: 'var(--cm-invalid)' },
+]);
 
 /**
  * OS の外観設定（prefers-color-scheme）がダークモードかどうかを判定する。
@@ -30,6 +58,7 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
   const extensions = [
     basicSetup,
     markdown(),
+    syntaxHighlighting(colors),
     EditorView.lineWrapping,
     EditorView.theme({
       '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--fg)' },
