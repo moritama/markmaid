@@ -87,3 +87,20 @@
   - `src/ui/editor.ts` では `EditorView.darkTheme` を `Compartment` で管理し、`matchMedia('(prefers-color-scheme: dark)')` の `change` と `show()` の最後で `matchLook()`（値が異なるときのみ `Transaction.addToHistory.of(false)` 付きで `reconfigure`）を呼ぶようにした
   - `matchMedia` や `addEventListener` が無い・例外を投げる環境では `try/catch` と型チェックで安全にスキップするようにした
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
+
+## T03 設計  (2026-12-28 11:03)
+- 変更ファイル: docs/dev/v0.4.0/design/T03.md, tests/scroll-sync.test.ts, tests/workspace-sync.test.ts, tests/editor-scroll.test.ts
+- 判断したこと:
+  - 跳ね返り止めの「1 px 以内なら無視」は、動かした後の次の 1 回の `scroll` だけに効くとした。150 ms は動かした時刻から測る（無視した `scroll` からではない）。境界は 140 ms・160 ms と、1 px・2 px で確かめる
+  - `moveTo`・続くフレームの合わせ直しも、プログラムで動かした分として跳ね返り止めに覚えさせる。`moveTo` と `lineOf` は、切っている間でも働く（閲覧に戻した後の合わせ直しに要る）
+  - 閲覧 → 編集では、行は「エディタを読み込んだ後、編集画面を出す前」に求める。編集 → 閲覧では「隠す前」に求め、「隠した後」に合わせる。偽の表示画面の 1 行の高さを、編集画面が出ているかで変え（30 px と 40 px）、順番の誤りをテストで区別する
+  - 編集モードで離れたタブは行で覚える（`lineOf('editor')`）。離れている間に表示画面の 1 行の高さを変え、px で覚えた実装と区別する。閲覧モードのタブは今までどおり px
+  - `setMode`・`showTab` の Promise が数フレームの合わせ直しを待つかは決めず、テストは時間（500 ms）を進めてから待つ（偽のタイマーでは、進めないとフレームが来ない）
+  - `revealCursor` の「見えている先頭の行」は、上端が少し見えている行とその次の行のどちらでもよいとした。履歴に入れないことは、選択の取り消し（Mod+U）で元のカーソルに戻らないことで確かめる
+  - 本物の CodeMirror は、描いていない行の位置を見積もりで持ち、行 → 位置と位置 → 行で食い違う（jsdom で確かめた）。だから、エディタの往復のテストは、描いている先頭の 30 行ほどの中で行う。`lineBlockAtHeight` がその場で測り直すので、偽の大きさを入れる前に測り直しを済ませる
+  - `main.ts`・`index.html`・`style.css` は変えない（今のつなぎで足りる）
+  - テストが正しい実装で通ることを、コミットしない試作（`.agy-out/proto3/`。`src/` は変えていない）で確かめた。新しい 3 ファイルの 71 件、既存の全テスト、総合チェックの T03 が、すべて通った（68 ファイル・1552 件）。試作に対して型検査もエラー 0 件。試作の `revealCursor` から履歴の除外を外す・`scrollIntoView` を付けると、対応するテストが落ちることも確かめた
+  - 今のコードでは、新しいテストのうち scroll-sync.test.ts（33 件）はモジュールが無いので読み込めず、ほかは 27 件が「機能がまだ無い」理由で失敗する（11 件は、連動に要るものが無い場合・閲覧モードのタブの px など、今のコードでも成り立つもの）
+  - 既存のテストは変えていない
+- 外部の事実: CodeMirror（`@codemirror/view` 6.44.4）の `scrollDOM`・`documentTop`・`lineBlockAtHeight`（`readMeasured` で測り直す）・`lineBlockAt`・`BlockInfo` — `node_modules/@codemirror/view/dist/`（package-lock.json の版、2026-12-28）。`historyKeymap` の Mod-u — `node_modules/@codemirror/commands/dist/index.js`（2026-12-28）。Vitest 5.1.2 の偽のタイマーが `requestAnimationFrame`・`performance.now` も進めること、jsdom に `ResizeObserver` が無いこと — 実行した結果（2026-12-28）。`ResizeObserver` のコールバックの形・`requestAnimationFrame` — MDN（2026-12-28）。要素の `scroll` が親へ伝わるか・プログラムでの `scrollTop` の変更で `scroll` が届くかは MDN に無く未確認（受け手は `scroller` そのものに付ける）
+- 未解決: なし。型検査（`npx tsc --noEmit`）の残りは、まだ無い `src/ui/scroll-sync` と、`EditorHandle` にまだ無い `scroller`・`lineAt`・`topOf`・`revealCursor`、それに伴う暗黙の `any`（`SyncSide` の型が無いため）だけ（実装の後に消える）
