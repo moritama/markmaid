@@ -1,0 +1,391 @@
+{
+  "version": "0.4.0",
+  "commit": "24dd7dc",
+  "options": [],
+  "results": [
+    {
+      "id": "C01",
+      "title": "起点の子孫で、ブランチが正しい",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C01b",
+      "title": "未コミットの変更が無い",
+      "status": "WARN",
+      "detail": "2 件（ほかの項目は途中の変更を見ている可能性があります）:  M docs/dev/v0.4.0/WORKLOG.md, ?? docs/dev/v0.4.0/COMPLETION_REPORT.md"
+    },
+    {
+      "id": "C02",
+      "title": "実装のコミットが tests/・設計メモを、設計のコミットが許可された場所の外を変えていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C03",
+      "title": "変更禁止の場所が変わっていない。キットのファイルがコミットされていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C04",
+      "title": "依存が起点と同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C05",
+      "title": "ユーザー名・ローカルパス・秘密鍵らしい文字列が無い",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C06",
+      "title": "アプリの設定と権限が起点と同じで、フォルダ全体を許可していない（H4・H5）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C07",
+      "title": "Tauri は src/platform/ だけ。CodeMirror・mermaid は import() で読む。HTML を入れる道が 1 つ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C08",
+      "title": "済んだタスクに、設計メモと「外部の事実」「目視確認」の節がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "K01",
+      "title": "リポジトリのキットが、元のキットと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-6",
+      "title": "アプリ全体: 未保存にすると一覧に印が付き、フォルダを閉じるとフォルダに移り、保存で消える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-1",
+      "title": "未保存のファイルに dirty、中に未保存がある閉じたフォルダに inside",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-2",
+      "title": "一覧に出ないファイルと、名前の途中まで同じフォルダでは付けない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-3",
+      "title": "Windows の区切りと、濁点の持ち方の違い（NFC・NFD）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-4",
+      "title": "行に data-mark が付き、名前の文字と要素はそのまま。消えたら属性も消える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-5",
+      "title": "見た目: 未保存のファイルは太字と ●、フォルダは印に ● を足す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-1",
+      "title": "まとまりが、元の文書の正しい行と対応する。CRLF でも同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-2",
+      "title": "目印を渡さない HTML は今までと同じ。渡すと、目印を除けば同じ HTML になる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-3",
+      "title": "画面に目印を残さず、文書がまねた印は読み取らない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-4",
+      "title": "行と位置を割合で直し、端・重なり・点の少ない場合も数を返す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-5",
+      "title": "点が多くても、全部は調べない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-6",
+      "title": "合わせる位置は、ふだんは上端、末尾では下端。逆に直すと元に戻る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-1",
+      "title": "外観が変わったら、今出ている図を新しいテーマで描き直す。本文は作り直さない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-2",
+      "title": "変わった後に開いた図は、新しいテーマになる。変わらなければ設定も描画も 1 回だけ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-3",
+      "title": "描いている途中・続けて何度も変わっても、最後の外観でそろう",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-4",
+      "title": "描き直しの途中で別の文書に移ったら、前の図を出さない。後に残る要素も無い",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-5",
+      "title": "描けない図の知らせはそのまま。描き直している間、図の場所が空にならない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-6",
+      "title": "編集画面も、今の外観に合う。取っておいた別のタブも同じで、編集にならない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-7",
+      "title": "外観の変化を知れない環境でも動く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-1",
+      "title": "どちらを動かしても、もう一方が同じ行に来る。切っている間は動かない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-2",
+      "title": "先頭と末尾がそろう。片方がスクロールしない長さなら動かさない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-3",
+      "title": "跳ね返りで動き続けない。触ったら、待たずにその画面を先にする",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-4",
+      "title": "表示画面に合わせた後、エディタの高さが変わっても合わせ直す。触ったらやめる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-5",
+      "title": "閲覧で読んでいた所から編集が始まり、連動し、戻しても同じ所を見せる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-6",
+      "title": "編集モードのタブは、離れて戻ると両方が同じ行に戻る。初めてのタブは先頭",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-7",
+      "title": "エディタの読み込みを待つ間に動かした所から始まる。閲覧へ戻したら何もしない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-8",
+      "title": "連動に要る項目が無いエディタとプレビューでも、今までどおり動く",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-9",
+      "title": "文字を打って描き直した後も、編集画面の位置に合う",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-10",
+      "title": "本物のエディタに、連動に要る項目がそろっている。revealCursor は編集にならない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-9",
+      "title": "アプリ全体: Ctrl+N でエディタが出る。Ctrl+Shift+S で名前・題名・一覧が新しいファイルになる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-1",
+      "title": "新規作成: 右端に編集モードの無題。手つかずなら増やさない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-2",
+      "title": "起動したままの無題は、増やさずに編集モードになる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-3",
+      "title": "名前を付けて保存: 新しいファイルのものになり、元は変わらない。改行コードを保つ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-4",
+      "title": "取り消し・書き込みの失敗では、何も変わらない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-5",
+      "title": "別のタブで開いているファイルには保存しない（別の書き方のパスでも）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-6",
+      "title": "選ぶ間に切り替えても、呼んだときのタブを保存する。無題には「無題.md」をすすめる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-7",
+      "title": "同じファイルを選んだら、外での変更を確かめる、いつもの保存と同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-8",
+      "title": "キー: Mod+N と Mod+Shift+S だけ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-1",
+      "title": "暗い表示では、色の付く文字がどれも読める（背景とカーソルの行の両方で 4.5 以上）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-2",
+      "title": "明るい表示の色は、今までと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-3",
+      "title": "見出し・太字・斜体・リンクの見た目は、どちらの表示でも今までと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-4",
+      "title": "アプリ全体: メニューから全部の操作が動き、キーと重なっても 1 回だけ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "操作の名前",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-2",
+      "title": "キーとメニューの両方から届いた 1 回の操作を、2 回にしない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-3",
+      "title": "tauri-menu.ts には足さず、別のファイルにある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S05",
+      "title": "メニューの項目がそろい、Windows ではキーを登録せず、終了が未保存の確かめを通る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X01",
+      "title": "npm test",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X02",
+      "title": "npm run build",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X03",
+      "title": "cargo check --locked",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-1",
+      "title": "版が 0.4.0 でそろっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-2",
+      "title": "npm run build の最後に、軽さの検査を実行する",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-4",
+      "title": "今のビルドで、起動時の JS に CodeMirror と mermaid が無く、300 KB 以下",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-6",
+      "title": "README に要る項目がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C09",
+      "title": "完了報告書があり、書き残しが無く、テストの件数が集めた値と同じ",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

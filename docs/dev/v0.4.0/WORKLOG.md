@@ -221,3 +221,11 @@
   - `README.md` は既存の記述・「保存」行・「開発」・「配布物の開き方」・「.md を Markmaid で開く設定」を保ったまま、使い方（新規作成・名前を付けて保存、閲覧と編集の切り替え時の位置維持、スクロールの連動、フォルダ一覧の未保存の印、Windows/macOS のメニュー）、キーの表の 2 行（新規作成・名前を付けて保存）、および「できないこと」（連動を切る設定、カーソルの行の強調、最近使ったファイルの一覧、メニューの項目の入れ替え）を追記した
   - 既存の `dist/` に対して `node scripts/check-bundle.mjs` を実行し、起動時の JS が 159,841 バイト（上限 307,200 バイト以下）で CodeMirror と mermaid を含まないことを確認した（T06 は `src/` を変更しない）
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルド / cargo check はスクリプト側で実行）
+
+## REPORT 完了報告書  (2026-12-28 19:52)
+- 変更ファイル: docs/dev/v0.4.0/COMPLETION_REPORT.md, docs/dev/v0.4.0/WORKLOG.md
+- 判断したこと:
+  - `docs/dev/v0.4.0/REPORT_TEMPLATE.md` をもとに `REPORT_DATA.json`・`check-result.json`・`WORKLOG.md`・`design/*.md`・`.agy-out/kit-summary.json`・`git-log.txt`・`diffstat.txt`・`env.txt` の数値を転記して `COMPLETION_REPORT.md` を作成し、`TODO(報告書)` とテンプレートの案内段落をすべて除去した
+  - 実機目視確認・Windows 実機確認・外部事実の未確認項目は「未実行（人が確認）」として漏れなく列挙した
+- 外部の事実: なし
+- 未解決: なし（C09 の再チェックはスクリプト側で実行）
