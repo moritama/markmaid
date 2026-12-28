@@ -23,7 +23,7 @@ const pkg = (): PackageJson => JSON.parse(read('package.json')) as PackageJson;
 const BASE_VERSION = [0, 1, 0];
 /** 前に出した版（今回の作業の起点 4875a25 の package.json の版）。これより新しくなっていること */
 const PREVIOUS_VERSION = [0, 2, 0];
-/** v0.3.0 の作業の後に出した版（v0.4.0 の作業の起点 a0a5475 の package.json の版）。これより新しくなっていること（§6 T06） */
+/** 前の作業の後に出した版（今回の作業の起点 a0a5475 の package.json の版）。これより新しくなっていること（§6 T06） */
 const PREVIOUS_RELEASE_V030 = [0, 3, 0];
 
 const parseVersion = (v: string): number[] => {

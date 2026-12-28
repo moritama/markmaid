@@ -374,6 +374,49 @@ const outsideCannotOf = (ls: string[]): string[] => {
   return [...ls.slice(0, start + 1), ...ls.slice(end)];
 };
 const outsideCannot = (): string[] => outsideCannotOf(lines());
+/** 「できないこと」の外の、表の行でない行（キーの表の行だけで、本文の説明があることにしない。テストレビューの指摘 2） */
+const proseOutsideCannot = (): string[] => outsideCannot().filter((l) => !/^\s*\|/.test(l));
+
+const indentOf = (l: string): number => (/^\s*/.exec(l) ?? [''])[0].length;
+/**
+ * アプリのメニューの説明のかたまり（テストレビューの指摘 3）。`メニュー` を含む行（Finder の「情報を見る」の行を除く）ごとに、
+ * - 見出しなら、次の同じか上の階層の見出しの前まで
+ * - そうでなければ、その行と、続く「より深く字下げした行」「表の行」（空行をはさんだ表も）
+ * を 1 つのかたまりにして、つなげた文字列を返す。
+ */
+const menuBlocksOf = (ls: string[]): string[] => {
+  const blocks: string[] = [];
+  ls.forEach((l, i) => {
+    if (!/メニュー/.test(l) || /情報を見る/.test(l)) return;
+    const h = /^\s*(#{1,6})\s/.exec(l);
+    const level = h ? (h[1] ?? '').length : 0;
+    const block = [l];
+    for (let j = i + 1; j < ls.length; j++) {
+      const m = ls[j] ?? '';
+      if (h) {
+        const hj = /^\s*(#{1,6})\s/.exec(m);
+        if (hj && (hj[1] ?? '').length <= level) break;
+        block.push(m);
+        continue;
+      }
+      if (/^\s*\|/.test(m)) {
+        block.push(m);
+        continue;
+      }
+      if (m.trim() === '') {
+        if (/^\s*\|/.test(ls[j + 1] ?? '')) continue;
+        break;
+      }
+      if (indentOf(m) > indentOf(l)) {
+        block.push(m);
+        continue;
+      }
+      break;
+    }
+    blocks.push(block.join('\n'));
+  });
+  return blocks;
+};
 
 describe('道具そのものの確かめ（T06。見本の文で）', () => {
   it('outsideCannotOf: 「できないこと」の部分だけを除く。見出しの形でも。無ければ全部', () => {
@@ -383,6 +426,18 @@ describe('道具そのものの確かめ（T06。見本の文で）', () => {
     expect(outsideCannotOf(b)).toEqual(['# t', '## できないこと']);
     const c = ['## 使い方', '- a'];
     expect(outsideCannotOf(c)).toEqual(c);
+  });
+
+  it('menuBlocksOf: 1 行・字下げした箇条書き・表・見出しの形でかたまりにする。続く同じ深さの行や「情報を見る」の行は入れない', () => {
+    expect(menuBlocksOf(['- **メニュー**: ファイル・編集・表示', '- 次の項目'])).toEqual(['- **メニュー**: ファイル・編集・表示']);
+    expect(menuBlocksOf(['- **メニュー**:', '  - ファイル', '  - 編集', '- 表示モード'])).toEqual(['- **メニュー**:\n  - ファイル\n  - 編集']);
+    expect(menuBlocksOf(['- メニュー:', '', '| 名前 |', '| --- |', '| ファイル |', '', '- 次'])).toEqual([
+      '- メニュー:\n| 名前 |\n| --- |\n| ファイル |',
+    ]);
+    expect(menuBlocksOf(['## メニュー', '- ファイル', '### 細目', '- 編集', '## 次', '- 表示'])).toEqual([
+      '## メニュー\n- ファイル\n### 細目\n- 編集',
+    ]);
+    expect(menuBlocksOf(['- Finder のメニューの「ファイル」→「情報を見る」', '  - 編集・表示'])).toEqual([]);
   });
 
   it('Shift+S の正規表現: Cmd+Shift+S・⌘⇧S・Ctrl+Shift+S に当たり、Cmd+S・Ctrl+S には当たらない', () => {
@@ -424,11 +479,11 @@ describe('README: スクロールの連動と、切り替えたときの位置�
 
 describe('README: 新規作成と、名前を付けて保存（§5.1、H9・H10）', () => {
   it('新規作成の説明が、「できないこと」の外にある（「無題」かタブと同じ行）', () => {
-    expect(outsideCannot().some((l) => /新規作成/.test(l) && /無題|タブ/.test(l))).toBe(true);
+    expect(proseOutsideCannot().some((l) => /新規作成/.test(l) && /無題|タブ/.test(l))).toBe(true);
   });
 
-  it('名前を付けて保存の説明が、「できないこと」の外にある', () => {
-    expect(outsideCannot().some((l) => /名前を付けて保存/.test(l))).toBe(true);
+  it('名前を付けて保存の説明が、「できないこと」の外の、キーの表でない所にある', () => {
+    expect(proseOutsideCannot().some((l) => /名前を付けて保存/.test(l))).toBe(true);
   });
 
   it('「できないこと」で、新規作成ができないと書くのは一覧からのものだけ（H14）', () => {
@@ -477,8 +532,8 @@ describe('README: Windows と macOS のメニュー（§5.3）', () => {
     expect(appMenuLines().some((l) => /macOS/.test(l))).toBe(true);
   });
 
-  it('メニューの「ファイル」「編集」「表示」の名前が、メニューと同じ行に書いてある', () => {
-    expect(appMenuLines().some((l) => /ファイル/.test(l) && /編集/.test(l) && /表示/.test(l))).toBe(true);
+  it('メニューの「ファイル」「編集」「表示」の名前が、メニューの説明のかたまり（同じ行か、その下の箇条書き・表）に書いてある', () => {
+    expect(menuBlocksOf(outsideCannot()).some((b) => /ファイル/.test(b) && /編集/.test(b) && /表示/.test(b))).toBe(true);
   });
 });
 
