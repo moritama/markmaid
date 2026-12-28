@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // T05（指示書 §5.2、§2「今あるテストを壊さない」）のうち、Tauri を動かさないと試せない画面側の部品
 // （src/platform/tauri-commands.ts）と、main.ts の import の形を、ソースの文字を読んで確かめる
-// （tests/tabs-static.test.ts と同じやり方。src/platform/ は import しない）。
+// （tests/tabs-static.test.ts と同じやり方。このファイルでは src/platform/ を import しない）。
 // 動き（メニューから届いた操作が、キーと同じことをする）は tests/menu-wiring.test.ts で、偽物の onMenuCommand を使って確かめる。
 
 // Vitest の実行場所（リポジトリ直下）から数える
@@ -31,7 +31,8 @@ describe('src/platform/tauri-commands.ts（§5.2）', () => {
   it('onMenuCommand は、Tauri のイベント markmaid://menu を listen し、isCommand で知らない名前を捨てる', () => {
     const src = source();
     expect(src).toMatch(/import\s*\{[^}]*\blisten\b[^}]*\}\s*from\s*['"]@tauri-apps\/api\/event['"]/);
-    expect(src).toMatch(/\blisten\s*(?:<[^>]*>)?\s*\(\s*['"]markmaid:\/\/menu['"]/);
+    expect(src).toMatch(/\blisten\s*(?:<[^>]*>)?\s*\(/);
+    // イベントの名前と中身の扱いは tests/menu-commands-platform.test.ts で動かして確かめる（名前を定数にしてもよい）
     expect(src).toMatch(/import\s*\{[^}]*\bisCommand\b[^}]*\}\s*from\s*['"]\.\.\/core\/commands['"]/);
     expect(src).toMatch(/\bisCommand\s*\(/);
     expect(src).toMatch(/\.payload\b/);
@@ -40,7 +41,8 @@ describe('src/platform/tauri-commands.ts（§5.2）', () => {
   it('setFolderMenu は、コマンド set_folder_menu を { open } で呼ぶ', () => {
     const src = source();
     expect(src).toMatch(/import\s*\{[^}]*\binvoke\b[^}]*\}\s*from\s*['"]@tauri-apps\/api\/core['"]/);
-    expect(src).toMatch(/\binvoke\s*(?:<[^>]*>)?\s*\(\s*['"]set_folder_menu['"]\s*,\s*\{\s*open(?:\s*:\s*open)?\s*\}\s*\)/);
+    expect(src).toMatch(/\binvoke\s*(?:<[^>]*>)?\s*\(/);
+    // コマンドの名前と引数は tests/menu-commands-platform.test.ts で動かして確かめる（定数・{ open: x } でもよい）
   });
 
   it('自動の送信や外との通信をしない（fetch・WebSocket・XMLHttpRequest を使わない。H13）', () => {

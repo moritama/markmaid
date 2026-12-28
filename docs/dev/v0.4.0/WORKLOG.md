@@ -180,3 +180,7 @@
   - 既存のテストは変えていない
 - 外部の事実: §7.1。`MenuItem::with_id`・`set_enabled`・`PredefinedMenuItem::about`・`AboutMetadata`・`Builder::build` でメニューの関数を呼ぶ時期・`package_info()` — `Cargo.lock` の版の `tauri` 2.13.1・`tauri-utils` 2.11.1 のソース（2026-12-28）。Windows の `about` と既定の文字 — `muda` 0.22.3 のソース（2026-12-28）。`listen`・`invoke` が async — `@tauri-apps/api` 2.13.0 のソース（2026-12-28）。同期のコマンドの中で `set_enabled` を呼んで止まらないか、macOS で本当に 2 回届くか — 未確認（安全側にし、朝の目視で確かめる）
 - 未解決: なし
+- テストレビューへの対応: 採用 4 件・却下 0 件（設計メモ T05「テストレビューへの対応」）
+  - 追加: main.ts に知らない名前が届いても何も起きないこと、編集モードの Ctrl+F を CodeMirror に任せること（`tests/menu-wiring.test.ts`）。`src/platform/tauri-commands.ts` を偽物の Tauri で動かすテスト（`tests/menu-commands-platform.test.ts`。新しいファイル）
+  - 緩めた（仕様に書き方の決まりが無いため）: `about` の `AboutMetadata` の書き方（`tests/menu-rust.test.ts`）、`listen`・`invoke` の名前と引数の文字の直書き（`tests/menu-commands-static.test.ts`。動きは新しいテストで見る）
+  - 試作（`.agy-out/proto-T05/`）で、変更した 4 ファイル 94 件が通ることを確かめた。`npx tsc --noEmit` の残りは、まだ無いモジュールと `openFind` だけ

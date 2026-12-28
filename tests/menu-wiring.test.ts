@@ -417,6 +417,63 @@ describe('メニューの操作（§6 T05「メニューから選んでも、キ
     menu('toggle-sidebar');
     expect(hidden(sidebar())).toBe(false);
   });
+
+  it('知らない名前が main.ts に届いても、何も起きず、落ちない（§6 T05「知らない名前のイベントでは何も起きない」）', async () => {
+    // 名前は onMenuCommand（isCommand）で捨てるが、main.ts の側でも、知らない名前で辞書を引いて落ちたり、
+    // 別の操作に流れたりしないことを確かめる（「終了」「タブを閉じる」の id は、メニューの操作ではない）
+    await start({ '/d/a.md': '# あ', '/d/b.md': '# い' });
+    await launch(['/d/a.md', '/d/b.md'], 'い');
+    const before = { labels: labels(), active: activeLabel(), mode: pressed(), titles: h.titles.length };
+    for (const name of ['unknown', 'markmaid-quit', 'markmaid-close-tab', '', 'NEW', 'toString', 'constructor', '__proto__']) {
+      expect(() => menu(name as Command), name).not.toThrow();
+    }
+    await settle();
+    expect(labels()).toEqual(before.labels);
+    expect(activeLabel()).toBe(before.active);
+    expect(pressed()).toBe(before.mode);
+    expect(h1()).toBe('い');
+    expect(hidden(findBar())).toBe(true);
+    expect(hidden(sidebar())).toBe(true);
+    expect(h.openDialogs).toBe(0);
+    expect(h.saveDialogs).toEqual([]);
+    expect(h.chooseCalls).toBe(0);
+    expect(h.written).toEqual([]);
+    expect(unhandled).toEqual([]);
+  });
+});
+
+describe('編集モードの Ctrl+F は、今までどおり CodeMirror に任せる（§5.2「検索」）', () => {
+  it('main.ts は preventDefault せず、#find-bar も開かない', async () => {
+    await start({ '/d/a.md': '# あ' });
+    await launch(['/d/a.md'], 'あ');
+    menu('toggle-mode');
+    await until(editorShown, '編集モードになる');
+    await settle();
+    // window に送ると CodeMirror には届かないので、main.ts（window の capture の受け手）だけの動きを見る
+    expect(key({ key: 'f', ctrlKey: true })).toBe(true);
+    await settle();
+    expect(hidden(findBar())).toBe(true);
+    expect(editorPane().querySelector('.cm-search')).toBeNull();
+  });
+
+  it('エディタの中で押すと、CodeMirror の検索欄（.cm-search）が出て、#find-bar は開かない', async () => {
+    await start({ '/d/a.md': '# あ' });
+    await launch(['/d/a.md'], 'あ');
+    menu('toggle-mode');
+    await until(editorShown, '編集モードになる');
+    await settle();
+    view().contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+    await until(() => editorPane().querySelector('.cm-search') !== null, 'エディタの検索欄が出る');
+    expect(hidden(findBar())).toBe(true);
+    expect(view().state.doc.toString()).toBe('# あ');
+  });
+
+  it('閲覧モードの Ctrl+F は、今までどおり #find-bar を開く（比べるための、うまくいく場合）', async () => {
+    await start({ '/d/a.md': '# あ' });
+    await launch(['/d/a.md'], 'あ');
+    expect(key({ key: 'f', ctrlKey: true })).toBe(false);
+    await until(() => !hidden(findBar()), '検索欄が出る');
+  });
 });
 
 // ================================================================ 「一覧を出す・隠す」が使えるようになる

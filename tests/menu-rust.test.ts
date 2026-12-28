@@ -238,11 +238,13 @@ describe('windows_menu（§5.3、H11「Windows のメニューには、キーを
     const args = splitArgs(balanced(b, (m?.index ?? 0) + (m?.[0].length ?? 1) - 1, '(') ?? '');
     expect(args[1] ?? '').toMatch(/^Some\s*\(\s*"[^"]*[^\x00-\x7f][^"]*"\s*\)$/);
     expect(args[2] ?? '').toMatch(/^Some\s*\(/);
-    expect(args[2] ?? '').toMatch(/\bversion\s*:\s*Some\s*\(/);
-    expect(args[2] ?? '').toMatch(/\bname\s*:\s*Some\s*\(/);
+    // AboutMetadata は、引数の中に直に書いても、変数に入れても、AboutMetadataBuilder で作ってもよい（テストレビューへの対応）。
+    // windows_menu の中のどこかで、名前と版を Some で渡していることを見る
+    expect(b).toMatch(/\bversion\s*:\s*Some\s*\(|\.version\s*\(\s*Some\s*\(/);
+    expect(b).toMatch(/\bname\s*:\s*Some\s*\(|\.name\s*\(\s*Some\s*\(/);
     // 名前と版は、アプリの情報（package_info()）から取る。版の文字を直に書かない
     expect(b).toMatch(/package_info\s*\(\s*\)/);
-    expect(args[2] ?? '').not.toMatch(/version\s*:\s*Some\s*\(\s*"/);
+    expect(b).not.toMatch(/\bversion\s*:\s*Some\s*\(\s*"|\.version\s*\(\s*Some\s*\(\s*"/);
   });
 
   it('使わない項目（終了・窓を閉じる・フルスクリーンの PredefinedMenuItem）を置かない', () => {
