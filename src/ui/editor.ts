@@ -1,5 +1,5 @@
 import { markdown } from '@codemirror/lang-markdown';
-import { Annotation, EditorState } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
 import { basicSetup, EditorView } from 'codemirror';
 import type { CreateEditor } from './workspace';
 
@@ -26,11 +26,11 @@ function isDarkTheme(): boolean {
  */
 export const createEditor: CreateEditor = (parent, text, onChange) => {
   let freshDoc = true;
+  const darkness = new Compartment();
   const extensions = [
     basicSetup,
     markdown(),
     EditorView.lineWrapping,
-    EditorView.darkTheme.of(isDarkTheme()),
     EditorView.theme({
       '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--fg)' },
       '.cm-scroller': { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', lineHeight: '1.6' },
@@ -51,10 +51,38 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
     }),
   ];
 
-  const fresh = (doc: string): EditorState => EditorState.create({ doc, extensions });
+  const fresh = (doc: string): EditorState =>
+    EditorState.create({
+      doc,
+      extensions: [extensions, darkness.of(EditorView.darkTheme.of(isDarkTheme()))],
+    });
   const view = new EditorView({ state: fresh(text), parent });
   const saved = new Map<number, EditorState>();
   let current: number | null = null;
+
+  /**
+   * 現在の OS の外観に合わせて EditorView.darkTheme を切り替える。
+   * 取り消し履歴には残さず、ドキュメント変更も起こさない。
+   */
+  const matchLook = (): void => {
+    const dark = isDarkTheme();
+    if (view.state.facet(EditorView.darkTheme) === dark) return;
+    view.dispatch({
+      effects: darkness.reconfigure(EditorView.darkTheme.of(dark)),
+      annotations: Transaction.addToHistory.of(false),
+    });
+  };
+
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mql && typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', matchLook);
+      }
+    }
+  } catch {
+    // matchMedia や addEventListener が無い・例外を投げる環境でもエディタ生成を失敗させない
+  }
 
   return {
     setText(next: string): void {
@@ -101,6 +129,7 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
           view.setState(fresh(next));
         }
       }
+      matchLook();
       freshDoc = false;
       current = id;
       if (hadFocus) view.focus();

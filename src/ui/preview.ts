@@ -25,11 +25,25 @@ export interface Preview {
   lines?(): { total: number; blocks: { line: number; element: Element }[] };
 }
 
+/** mermaid のテーマ名。 */
+type Theme = 'dark' | 'default';
+
+/** 現在の文書内に存在する mermaid 図の状態。 */
+interface Figure {
+  /** 画面上の div.mermaid 要素（描き直しでも差し替えない）。 */
+  node: HTMLElement;
+  /** 初回描画前の元の図定義テキスト。 */
+  source: string;
+  state: 'pending' | 'drawn' | 'failed';
+  /** 現在 node に表示されている図のテーマ。描画中に initialize が切り替わった場合は null。 */
+  look: Theme | null;
+}
+
 /**
  * OS の外観設定（prefers-color-scheme）に応じて mermaid のテーマを返す。
  * matchMedia が利用できない環境や例外発生時は 'default' にフォールバックする。
  */
-function detectTheme(): 'dark' | 'default' {
+function detectTheme(): Theme {
   try {
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
@@ -94,6 +108,11 @@ function parseTokenNumber(el: Element, attr: string, token: string | null): numb
 export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
   let generation = 0;
   let loading: Promise<MermaidApi> | null = null;
+  let api: MermaidApi | null = null;
+  let applied: Theme | null = null;
+  let epoch = 0;
+  let figures: Figure[] = [];
+  let refreshing = false;
   let tasksEnabled = false;
   let currentTaskToken: string | null = null;
   let total = 1;
@@ -126,17 +145,30 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
     }
   });
 
+  /**
+   * 現在の外観に合わせて mermaid のテーマ設定を更新する。
+   * mermaid 13 の initialize は設定を丸ごと置き換えるため、安全設定を毎回渡す。
+   */
+  const applyTheme = (m: MermaidApi): void => {
+    const theme = detectTheme();
+    if (theme === applied) return;
+    m.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme,
+    });
+    applied = theme;
+    epoch += 1;
+  };
+
   const getMermaid = (): Promise<MermaidApi> => {
     if (loading === null) {
       loading = (async () => {
         try {
-          const api = await deps.loadMermaid();
-          api.initialize({
-            startOnLoad: false,
-            securityLevel: 'strict',
-            theme: detectTheme(),
-          });
-          return api;
+          const loaded = await deps.loadMermaid();
+          applyTheme(loaded);
+          api = loaded;
+          return loaded;
         } catch (err) {
           // 読み込みまたは初期化に失敗した場合は、次の update で再試行できるよう破棄する
           loading = null;
@@ -146,6 +178,79 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
     }
     return loading;
   };
+
+  /**
+   * 外観の変化に合わせて、すでに描画済みの図を画面外の一時要素で描き直して中身を入れ替える。
+   * 描いている最中に次の外観変化や文書切り替えが起きても、最後の外観でそろうように繰り返す。
+   */
+  const refresh = async (): Promise<void> => {
+    if (refreshing || api === null) return;
+    refreshing = true;
+    try {
+      while (true) {
+        const want = detectTheme();
+        const fig = figures.find((f) => f.state === 'drawn' && f.look !== want);
+        if (fig === undefined) break;
+
+        const g = generation;
+        applyTheme(api);
+        const e = epoch;
+        const theme = applied;
+
+        // 既出の div.mermaid は data-processed により再描画されず、失敗時に中身が壊れるため別要素で描く
+        const tmp = document.createElement('div');
+        tmp.className = 'mermaid';
+        tmp.setAttribute('aria-hidden', 'true');
+        tmp.textContent = fig.source;
+        const width = fig.node.clientWidth || root.clientWidth;
+        tmp.style.position = 'fixed';
+        tmp.style.left = '-100000px';
+        tmp.style.top = '0';
+        tmp.style.visibility = 'hidden';
+        if (width > 0) {
+          tmp.style.width = `${width}px`;
+        }
+        document.body.append(tmp);
+
+        try {
+          await api.run({ nodes: [tmp] });
+        } catch {
+          // 描き直しに失敗しても前の図を残し、エラー通知や誤りの絵は出さない
+          if (g === generation && figures.includes(fig)) {
+            fig.look = want;
+          }
+          continue;
+        } finally {
+          tmp.remove();
+        }
+
+        if (g !== generation || !figures.includes(fig)) {
+          continue;
+        }
+        if (epoch !== e) {
+          // 描画中に別のテーマで initialize されたため、入れ替えずに最新の外観でやり直す
+          continue;
+        }
+        fig.node.replaceChildren(...tmp.childNodes);
+        fig.look = theme;
+      }
+    } finally {
+      refreshing = false;
+    }
+  };
+
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      const mql = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mql && typeof mql.addEventListener === 'function') {
+        mql.addEventListener('change', () => {
+          void refresh();
+        });
+      }
+    }
+  } catch {
+    // matchMedia や addEventListener が無い・例外を投げる環境でもプレビュー生成を失敗させない
+  }
 
   return {
     setTasksEnabled(enabled: boolean): void {
@@ -210,6 +315,13 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
       }
 
       root.replaceChildren(tpl.content);
+      const currentFigures: Figure[] = [...root.querySelectorAll<HTMLElement>('div.mermaid')].map((node) => ({
+        node,
+        source: node.textContent ?? '',
+        state: 'pending',
+        look: null,
+      }));
+      figures = currentFigures;
       total = source.split('\n').length;
       blocks = nextBlocks;
       currentTaskToken = taskToken;
@@ -238,30 +350,41 @@ export function createPreview(root: HTMLElement, deps: PreviewDeps): Preview {
       };
 
       const drawMermaid = async (): Promise<void> => {
-        const nodes = [...root.querySelectorAll<HTMLElement>('div.mermaid')];
-        if (nodes.length === 0) return;
+        if (currentFigures.length === 0) return;
 
-        let api: MermaidApi;
+        let m: MermaidApi;
         try {
-          api = await getMermaid();
+          m = await getMermaid();
         } catch (err) {
           if (gen === generation) {
-            for (const node of nodes) {
-              replaceWithError(node, err);
+            for (const fig of currentFigures) {
+              fig.state = 'failed';
+              replaceWithError(fig.node, err);
             }
           }
           return;
         }
 
-        for (const node of nodes) {
+        for (const fig of currentFigures) {
           if (gen !== generation) return;
+          applyTheme(m);
+          const e = epoch;
+          const theme = applied;
           try {
-            await api.run({ nodes: [node] });
+            await m.run({ nodes: [fig.node] });
+            if (gen !== generation) return;
+            fig.state = 'drawn';
+            fig.look = epoch === e ? theme : null;
           } catch (err) {
+            fig.state = 'failed';
             if (gen === generation) {
-              replaceWithError(node, err);
+              replaceWithError(fig.node, err);
             }
           }
+        }
+
+        if (gen === generation) {
+          void refresh();
         }
       };
 

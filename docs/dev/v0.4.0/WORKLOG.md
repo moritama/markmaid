@@ -78,3 +78,12 @@
 - 外部の事実: mermaid 13.0.0 の `run`（`data-processed`・`elementText`・`showError`・`fontConfig`）と `initialize` — `node_modules/mermaid/dist/mermaid.esm.mjs`（package-lock.json の版、2026-12-28）。`Compartment`・`Transaction.addToHistory`・`EditorView.darkTheme` — `node_modules/@codemirror/state`・`@codemirror/view` の型定義と <https://codemirror.net/docs/ref/>（2026-12-28）。CodeMirror の `matchMedia('print')` — `node_modules/@codemirror/view/dist/index.js`（2026-12-28）。`MediaQueryList` の `change` — <https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList/change_event>（2026-12-28）。Tauri の WebView で外観の変更時に `change` が届くことは未確認（朝の目視）
 - 未解決: なし。型検査（`npx tsc --noEmit`）はエラー 0 件（T07 は新しいモジュール・関数を作らないため）
 - テストレビューへの対応: 採用 3 件・却下 0 件（mermaid を読み込んだ後の、図が無い文書を経由する場合のテストを足した。DOM の要素の比較を `toEqual` から要素ごとの `toBe` に強めた。詳しくは設計メモ T07 の「テストレビューへの対応」）。直した後も型検査はエラー 0 件、試作に対して 271 件すべて通る
+
+## T07 実装  (2026-12-28 10:42)
+- 変更ファイル: src/ui/preview.ts, src/ui/editor.ts
+- 判断したこと:
+  - `src/ui/preview.ts` では図ごとの `node`・`source`・`state`・`look` と `applied`・`epoch`・`refreshing` をクロージャで保持し、`applyTheme` で現在の外観と異なるときだけ `initialize({ startOnLoad: false, securityLevel: 'strict', theme })` を呼ぶようにした
+  - 描き直し（`refresh`）は `document.body` に置いた非 `display: none` の一時 `div.mermaid`（`textContent` で元テキストを設定し、`width` は `fig.node.clientWidth || root.clientWidth` が正のとき設定）で `run` し、現在の文書かつ `epoch` が変わっていない成功時のみ `fig.node.replaceChildren(...tmp.childNodes)` で中身を入れ替えるようにした。失敗時はエラー表示を出さず `fig.look = want` として前の図を残した
+  - `src/ui/editor.ts` では `EditorView.darkTheme` を `Compartment` で管理し、`matchMedia('(prefers-color-scheme: dark)')` の `change` と `show()` の最後で `matchLook()`（値が異なるときのみ `Transaction.addToHistory.of(false)` 付きで `reconfigure`）を呼ぶようにした
+  - `matchMedia` や `addEventListener` が無い・例外を投げる環境では `try/catch` と型チェックで安全にスキップするようにした
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
