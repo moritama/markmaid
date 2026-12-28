@@ -118,3 +118,17 @@
   - `src/ui/workspace.ts` では `EditorHandle` に任意項目を追加し、連動条件が揃ったときのみ `ScrollSync` と `ResizeObserver`（存在時のみ）を初期化するようにした。閲覧→編集と編集モードのタブ復帰を共通の 3 フレーム合わせ直し処理にまとめ、`syncGen` により読み込み待ち中の別操作による上書きを防止した。また `forgetTab` で現在タブ `tabId` が一致する場合は `null` に戻し、閉じたタブの行・位置が `showTab` 時に再保存されないようにした
   - `previewMap()` では必要な点のみ `getBoundingClientRect` を遅延計測し、大きさが 0 の要素や計算済みの手前の点より小さい値は手前の点に揃えることで単調非減少性を保つようにした
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
+
+## T04 設計  (2026-12-28 11:32)
+- 変更ファイル: docs/dev/v0.4.0/design/T04.md, tests/shortcuts-file.test.ts, tests/session-save-as.test.ts, tests/tabs-new-save-as.test.ts, tests/new-save-as-wiring.test.ts
+- 判断したこと:
+  - 手つかずの「無題」は、今見ているタブに限らず `path === null` かつ `text === ''` のタブとした（打ってから全部消したものも含む。空のファイルは含まない）。すでに編集モードなら閲覧に戻さない
+  - 「今と同じファイル」は、Session では同じ文字列のパス。Tabs では、自分のタブのファイルの別の書き方（`fileKey` が同じ）も同じファイルとみなし、いつもの保存と同じにする（外での変更の確かめを飛ばさないため。安全側）。今の `pickSavePath` の包みで、ぶつかりの確かめの後に今のパスへ置き換える方針にした
+  - 保存先のすすめは、列で順番が来たときのパス（続けて 2 回頼むと、2 回目は 1 回目で選んだ先）。取り消しでは知らせない
+  - `main.ts` の `sync()` は「同じ id・同じ文字」で早く帰るため、起動したままの「無題」が編集モードになるとき・パスだけが変わるときに何も描かれない。`newFile()` で `workspace.setMode('edit')` を呼び、`sync()` で `shownPath` を見てパスが変わったら `tree.refresh()`・`images.clear()`・`preview.update()` を呼ぶ方針にした（`workspace.setText` はエディタの履歴を消すので使わない）
+  - `src/ports/`・`SessionDeps`・`TabsDeps`・`src/platform/`・`index.html`・`style.css`・Rust・設定は変えない。`Session`・`Tabs` に足す項目は必須にしたが、テストの中にこの 2 つの偽物は無いので、既存のテストの型検査は落ちない
+  - テストが正しい実装で通ることを、コミットしない試作（`.agy-out/proto4/`。`src/` は変えていない）で確かめた。全テスト 73 ファイル・1677 件（既存のテストと総合チェックの T04 を含む）が通った。試作をわざと壊す（同じタブのときに `setMode('edit')` を呼ばない・パスの変化で描き直さない・別の書き方の自分のファイルを置き換えない・`newTab` で無条件に `toggleMode`）と、対応するテストが落ちることも確かめた（試作は元に戻した）
+  - 今のコードでは、新しい 4 ファイルの 98 件が「機能がまだ無い」理由で失敗する（`saveAs`・`newTab`・`fileKeyFor` が無い、キーで何も起きない）。`npx tsc --noEmit` の残りは、まだ無い `Session.saveAs`・`Tabs.newTab`・`Tabs.saveAs`・`fileKeyFor` だけ。試作を入れた型検査（`.agy-out/tsc-check4/`）では、新しいテストの型のエラーは 0 件
+  - 既存のテストは変えていない
+- 外部の事実: dialog プラグインの `save({ defaultPath })` にパス全体を渡すとフォルダと名前が入る — 指示書 §7.1。`dispatchEvent` は取り消せるイベントで passive でない受け手が `preventDefault()` を呼ぶと `false` — <https://dom.spec.whatwg.org/#dom-eventtarget-dispatchevent>（2026-12-28）。jsdom で CodeMirror の `focus()` 後に `document.activeElement` が `#editor` の中になる — 実行した結果（2026-12-28）。WebView で Mod+N などを `preventDefault()` すれば新しい窓が開かないこと — 未確認（朝の目視で確かめる）
+- 未解決: なし
