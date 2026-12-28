@@ -73,6 +73,58 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
     });
   };
 
+  /**
+   * 文書の上端（view.documentTop）とスクロールする中身の上端との差（余白 px）を返す。
+   */
+  const pad = (): number =>
+    view.documentTop - view.scrollDOM.getBoundingClientRect().top + view.scrollDOM.scrollTop;
+
+  /**
+   * スクロールする中身の上端からの縦位置（px）に対応する行番号（0 から、小数）を返す。
+   */
+  const lineAt = (top: number): number => {
+    const doc = view.state.doc;
+    if (!Number.isFinite(top)) return top > 0 ? doc.lines : 0;
+    const h = top - pad();
+    const b = view.lineBlockAtHeight(h);
+    const n = doc.lineAt(b.from).number - 1;
+    const f = b.height > 0 ? Math.max(0, Math.min(1, (h - b.top) / b.height)) : 0;
+    return Math.max(0, Math.min(doc.lines, n + f));
+  };
+
+  /**
+   * 行番号（0 から、小数）に対応するスクロールする中身の上端からの縦位置（px）を返す。
+   */
+  const topOf = (line: number): number => {
+    if (!(line > 0)) return 0;
+    const p = pad();
+    const doc = view.state.doc;
+    if (line >= doc.lines) {
+      return p + view.lineBlockAt(doc.length).bottom;
+    }
+    const n = Math.floor(line);
+    const b = view.lineBlockAt(doc.line(n + 1).from);
+    return p + b.top + (line - n) * b.height;
+  };
+
+  /**
+   * カーソルが見えている範囲の外にあれば、スクロールや履歴変更を起こさずに見えている先頭の行頭へ移す。
+   */
+  const revealCursor = (): void => {
+    const sc = view.scrollDOM;
+    const scrollTop = sc.scrollTop;
+    const first = lineAt(scrollTop);
+    const last = lineAt(scrollTop + sc.clientHeight);
+    const doc = view.state.doc;
+    const c = doc.lineAt(view.state.selection.main.head).number - 1;
+    if (c >= Math.floor(first) && c <= last) return;
+    const targetLine = Math.max(1, Math.min(doc.lines, Math.floor(first) + 1));
+    view.dispatch({
+      selection: { anchor: doc.line(targetLine).from },
+      annotations: [syncAnnotation.of(true), Transaction.addToHistory.of(false)],
+    });
+  };
+
   try {
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       const mql = window.matchMedia('(prefers-color-scheme: dark)');
@@ -141,5 +193,9 @@ export const createEditor: CreateEditor = (parent, text, onChange) => {
     focus(): void {
       view.focus();
     },
+    scroller: view.scrollDOM,
+    lineAt,
+    topOf,
+    revealCursor,
   };
 };

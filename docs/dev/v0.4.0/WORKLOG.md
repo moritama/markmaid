@@ -109,3 +109,12 @@
   - `showTab` では `revealCursor` を呼ばないと決めた（設計メモ 解釈 19）
   - 試作（`.agy-out/proto3/`）で、全テスト 68 ファイル・1573 件が通ることを確かめた。試作をわざと壊す（跳ね返り止めを外す・設定した値を覚える・フレームの数を変える・世代を見ない・`forgetTab` で行を捨てない）と、足したテストがそれぞれ落ちることも確かめた（試作は元に戻した）
   - 今のコードでは、新しいテストは期待どおり失敗する（scroll-sync.test.ts はモジュールが無く読み込めない。workspace-sync.test.ts・editor-scroll.test.ts は 41 件中 30 件が失敗）。`npx tsc --noEmit` の残りは、まだ無い `src/ui/scroll-sync`・`EditorHandle` の項目と、それに伴う暗黙の `any` だけ。試作の scroll-sync を入れると、新しい 2 ファイルは型のエラー 0 件
+
+## T03 実装  (2026-12-28 11:19)
+- 変更ファイル: src/ui/scroll-sync.ts, src/ui/editor.ts, src/ui/workspace.ts
+- 判断したこと:
+  - `src/ui/scroll-sync.ts` では `createScrollSync` を新規作成し、プログラムによる移動（`align`・`moveTo`・`align('preview')` 後の 3 フレーム追従）では常に `put` を通じて読み戻した `scrollTop` と `now()` を記録し、次の `scroll` で 1 px 以内または 150 ms 未満の跳ね返りを無視し、`wheel`・`pointerdown`・`touchmove`・`keydown` で即座に解除するようにした
+  - `src/ui/editor.ts` では `scroller`（`view.scrollDOM`）・`lineAt`・`topOf`・`revealCursor` を追加し、`pad` で `view.documentTop` と `scrollDOM` 上端の差を補正した。`revealCursor` は見えている範囲外にある場合のみ `scrollIntoView` を付けず `Transaction.addToHistory.of(false)` で見えている先頭行の行頭へ移動する
+  - `src/ui/workspace.ts` では `EditorHandle` に任意項目を追加し、連動条件が揃ったときのみ `ScrollSync` と `ResizeObserver`（存在時のみ）を初期化するようにした。閲覧→編集と編集モードのタブ復帰を共通の 3 フレーム合わせ直し処理にまとめ、`syncGen` により読み込み待ち中の別操作による上書きを防止した。また `forgetTab` で現在タブ `tabId` が一致する場合は `null` に戻し、閉じたタブの行・位置が `showTab` 時に再保存されないようにした
+  - `previewMap()` では必要な点のみ `getBoundingClientRect` を遅延計測し、大きさが 0 の要素や計算済みの手前の点より小さい値は手前の点に揃えることで単調非減少性を保つようにした
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
