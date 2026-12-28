@@ -1,3 +1,4 @@
+import { samePath, type RowMark } from '../core/dirty-marks';
 import type { TreeNote, TreeRow } from '../core/folder-tree';
 
 /** フォルダ一覧の操作コールバック。 */
@@ -8,14 +9,24 @@ export interface FolderListDeps {
 
 /** フォルダ一覧を描画する UI 部品。 */
 export interface FolderList {
-  render(name: string, rows: (TreeRow | TreeNote)[], activePath: string | null): void;
+  render(
+    name: string,
+    rows: (TreeRow | TreeNote)[],
+    activePath: string | null,
+    marks?: ReadonlyMap<string, RowMark>,
+  ): void;
 }
 
 /** 行を一意に識別するキーを生成する（kind は ':' を含まないため一意になる）。 */
 const rowKey = (kind: TreeRow['kind'], relative: string): string => `${kind}:${relative}`;
 
 /** 既存のボタン要素へ、現在の行の属性と表示内容を反映する。 */
-const applyRow = (btn: HTMLButtonElement, item: TreeRow, activePath: string | null): void => {
+const applyRow = (
+  btn: HTMLButtonElement,
+  item: TreeRow,
+  activePath: string | null,
+  mark: RowMark | undefined,
+): void => {
   // 文字列が同じであれば textContent を書き換えず、内部テキストノードの再生成を避ける
   if (btn.textContent !== item.name) {
     btn.textContent = item.name;
@@ -23,6 +34,13 @@ const applyRow = (btn: HTMLButtonElement, item: TreeRow, activePath: string | nu
   const paddingLeft = `${0.75 + item.depth}rem`;
   if (btn.style.paddingLeft !== paddingLeft) {
     btn.style.paddingLeft = paddingLeft;
+  }
+  if (mark === undefined) {
+    if (btn.hasAttribute('data-mark')) {
+      btn.removeAttribute('data-mark');
+    }
+  } else if (btn.getAttribute('data-mark') !== mark) {
+    btn.setAttribute('data-mark', mark);
   }
   if (item.kind === 'folder') {
     const expanded = String(item.expanded);
@@ -36,7 +54,7 @@ const applyRow = (btn: HTMLButtonElement, item: TreeRow, activePath: string | nu
     if (btn.hasAttribute('aria-expanded')) {
       btn.removeAttribute('aria-expanded');
     }
-    if (activePath !== null && item.path === activePath) {
+    if (activePath !== null && samePath(item.path, activePath)) {
       if (btn.getAttribute('aria-current') !== 'true') {
         btn.setAttribute('aria-current', 'true');
       }
@@ -69,7 +87,12 @@ export function createFolderList(root: HTMLElement, deps: FolderListDeps): Folde
   });
 
   return {
-    render(name: string, rows: (TreeRow | TreeNote)[], activePath: string | null): void {
+    render(
+      name: string,
+      rows: (TreeRow | TreeNote)[],
+      activePath: string | null,
+      marks?: ReadonlyMap<string, RowMark>,
+    ): void {
       // 再描画前に一覧内のボタンがフォーカスされていた場合のみ、同じ行へ復元する
       let focused: { kind: string; relative: string } | null = null;
       const activeEl = document.activeElement;
@@ -131,11 +154,12 @@ export function createFolderList(root: HTMLElement, deps: FolderListDeps): Folde
         const key = rowKey(item.kind, item.relative);
         const reusable = usedKeys.has(key) ? undefined : kept.get(key);
         usedKeys.add(key);
+        const mark = marks?.get(item.relative);
 
         let btn: HTMLButtonElement;
         if (reusable !== undefined) {
           btn = reusable;
-          applyRow(btn, item, activePath);
+          applyRow(btn, item, activePath, mark);
           if (btn === cursor) {
             // すでに正しい位置にいるため移動させない（DOM からの一時的な取り外しを防ぐ）
             cursor = btn.nextSibling;
@@ -148,7 +172,7 @@ export function createFolderList(root: HTMLElement, deps: FolderListDeps): Folde
           btn.className = 'folder-row';
           btn.dataset.relative = item.relative;
           btn.dataset.kind = item.kind;
-          applyRow(btn, item, activePath);
+          applyRow(btn, item, activePath, mark);
           root.insertBefore(btn, cursor);
         }
 

@@ -303,6 +303,15 @@ body {
 .folder-row[data-kind='folder'][aria-expanded='true']::before {
   content: '▾ ';
 }
+.folder-row[data-mark='dirty'] {
+  font-weight: 700;
+}
+.folder-row[data-kind='file'][data-mark='dirty']::before {
+  content: '● ';
+}
+.folder-row[data-kind='folder'][data-mark='inside']::before {
+  content: '▸ ● ';
+}
 .folder-row[aria-current='true'] {
   background: var(--bg);
   color: var(--link);

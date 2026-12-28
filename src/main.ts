@@ -1,3 +1,4 @@
+import { dirtyMarks } from './core/dirty-marks';
 import { createFolderTree } from './core/folder-tree';
 import { windowTitle } from './core/session';
 import { isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
@@ -128,8 +129,27 @@ function openFromFolder(relative: string): void {
     });
 }
 
+/** 最後にサイドバーを描画したときの「見ているパスと未保存パス集合」を表す鍵。 */
+let lastSidebarKey: string | null = null;
+
+/** タブ一覧から、ファイルパスを持つ未保存ドキュメントのパス一覧を返す。 */
+function dirtyPaths(): string[] {
+  return tabs
+    .list()
+    .filter((t): t is typeof t & { path: string } => t.dirty && t.path !== null)
+    .map((t) => t.path);
+}
+
+/** 見ているパスと未保存パスの集合（順不同）から再描画判定用の鍵を作る。 */
+function sidebarKey(activePath: string | null, paths: readonly string[]): string {
+  return JSON.stringify([activePath, [...paths].sort()]);
+}
+
 /** フォルダツリーの状態に合わせてサイドバーと切り替えボタンの表示を同期する。 */
 function renderSidebar(): void {
+  const active = tabs.state().path;
+  const paths = dirtyPaths();
+  lastSidebarKey = sidebarKey(active, paths);
   const folder = tree.folder();
   if (folder === null) {
     toggleSidebarButton.hidden = true;
@@ -142,7 +162,8 @@ function renderSidebar(): void {
   sidebarEl.hidden = !sidebarPrefs.visible;
   sidebarResizerEl.hidden = !sidebarPrefs.visible;
   sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
-  folderList.render(folder.name, tree.rows(), tabs.state().path);
+  const rows = tree.rows();
+  folderList.render(folder.name, rows, active, dirtyMarks(rows, paths));
 }
 
 /** サイドバーの表示状態を変更して保存・再描画する。 */
@@ -179,7 +200,9 @@ function sync(): void {
   const state = tabs.state();
 
   tabBar.render(list, id);
-  renderSidebar();
+  if (sidebarKey(state.path, dirtyPaths()) !== lastSidebarKey) {
+    renderSidebar();
+  }
 
   const title = windowTitle(state);
   if (title !== shownTitle) {
