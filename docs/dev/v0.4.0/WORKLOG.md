@@ -16,3 +16,17 @@
 ```
 
 ---
+
+## T01 設計  (2026-12-28 09:22)
+- 変更ファイル: docs/dev/v0.4.0/design/T01.md, tests/dirty-marks.test.ts, tests/folder-list-marks.test.ts, tests/dirty-marks-wiring.test.ts
+- 判断したこと:
+  - フォルダの中かどうかは、パスを `/` と `\` で名前に分け、名前ごとに `samePath` で比べる（`/d/ab` は `/d/a` の中にならない）。`.` で始まる名前と `node_modules` は、フォルダの行より下の名前だけで見る
+  - `node_modules` を「含まない」は、Rust の一覧（`skipped`）と同じく、名前が等しいものと解釈した（`node_modules_x` の中は数える）
+  - `samePath` で `/` と `\` を同じとみなすかは §3 に無いので、テストで決めない
+  - `.txt` のファイルの行が来ても、印を付けない（§3「数えるのは .md・.markdown だけ」）
+  - `render` で印が無い行は `data-mark` を外す。`marks` を省いた呼び出しも「印なし」として外す
+  - 「描き直すのは変わったときだけ」は、`#sidebar` の DOM の変更が 0 件であることを `MutationObserver` で確かめる（実装の内部の関数に頼らない）
+  - main.ts のテストは、エディタを偽物にして onChange を手で呼ぶ（打つ・元に戻す）。CodeMirror に頼らない
+  - 既存のテストは変えていない
+- 外部の事実: `String.prototype.normalize` の形と、NFC・NFD の比較 — https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize（2026-12-28）。`font-weight: bold` は 700 — https://developer.mozilla.org/en-US/docs/Web/CSS/font-weight（2026-12-28）。`::before` の文字が `textContent` に入らないことは未確認（テストは jsdom で `textContent` を直接確かめる）
+- 未解決: なし。型検査は、まだ無い `src/core/dirty-marks` と、`render` の 4 つ目の引数のエラーだけ（実装の後に消える）。実装の後の型を、仮の実装で試すことはできなかった（書き込める場所の外になるため）。手で型を確かめた
