@@ -141,3 +141,17 @@
   - `src/core/tabs.ts` の `newTab` では `path === null && text === ''` の手つかずの「無題」を優先して切り替え、無ければ右端に新しいタブを追加して編集モードにした。`pickSavePath` ラッパーでは別タブとの衝突確認後、別表記の同一ファイル（`fileKey` 一致）を現パスへ正規化して `doSave()` 経路へ流すようにした
   - `src/main.ts` では `newFile()` で同一タブの編集モード切り替えも `workspace.setMode('edit')` で補い、`sync()` で `shownPath` の変化を検知して `tree.refresh()` と画像クリア・`preview.update` を実行するようにした（`workspace.setText` を使わずエディタ履歴を維持）
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` で型エラーなし。Vitest / ビルドはスクリプト側で実行）
+
+## T08 設計  (2026-12-28 18:50)
+- 変更ファイル: docs/dev/v0.4.0/design/T08.md, tests/editor-colors.test.ts
+- 判断したこと:
+  - 「既定の色が扱うタグを全部」は、テストの中で `defaultHighlightStyle.specs` から取り出す（手で写さない）。これに、Markdown（`@lezer/markdown` 1.8.3）と HTML で使われるタグ（`processingInstruction`・`heading1`〜`6`・`contentSeparator`・`labelName`・`url`・`tagName`・`attributeValue` など）を足した
+  - 「明るい表示は今までと同じ」は、タグごと・本当の文書の文字ごとに、解いた色（RGB）と、色のほかの宣言すべてを、`defaultHighlightStyle` の規則（`module.getRules()`）と比べる。宣言をすべて比べるので、文字の大きさ・行の高さを足すと落ちる
+  - 「暗い表示で読める」は、`--bg` と、`--bg` に `#99eeff33` を重ねたカーソルの行の両方で WCAG 2 のコントラスト比 4.5 以上。jsdom は `var()` を解かないので、テストが `style.css` の `:root` の値で `var()` と `light-dark()` を解く
+  - 「CSS だけで色も変わる」は、外観を変えても `highlightingFor` のクラスが変わらないことで確かめる（`themeType` で 2 つに分ける実装は不可）
+  - コードのブロックの中の `#` は、明るい・暗いの両方で、クラスの無い本文と同じ見た目であることを確かめる
+  - テストが正しい実装で通ることを、コミットしない試作（`.agy-out/proto/`。`src/` は変えていない）で確かめた。新しいテスト 19 件と総合チェックの T08 の 3 件が通った
+  - 今のコードでは 19 件中 13 件が「既定の色のまま」の理由で失敗する。残りの 6 件（明るい表示の見た目・暗い表示の色のほかの指定・外観の切り替え・コードのブロック）は、今までと変えないことの見張りで、今も通る。`npx tsc --noEmit` は誤り 0 件
+  - 既存のテストは変えていない
+- 外部の事実: `defaultHighlightStyle` の中身と `fallback` の扱い、`highlightingFor` — `@codemirror/language` 6.13.1 のソース。カーソルの行 `#99eeff33` — `@codemirror/view` 6.44.4 のソース。コントラスト比の式と 4.5:1 — <https://www.w3.org/TR/WCAG21/>（2026-12-28）。`light-dark()` — <https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark>（2026-12-28）。WKWebView で `light-dark()` が使える版は未確認（今の `style.css` がすでに使っている）
+- 未解決: なし
