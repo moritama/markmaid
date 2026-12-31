@@ -7,7 +7,20 @@ import { COMMANDS, createCommandGate, isCommand, type Command } from '../src/cor
 // 境界: 同じ操作が「もう一方の道から 300 ms より短い間に」届いたら false。
 //   経過 = now − その操作を最後に通した時刻。経過 < 300 なら false、経過 >= 300 なら true（設計メモ T05「仕様の解釈」）。
 
-const ALL: readonly Command[] = ['new', 'open', 'open-folder', 'save', 'save-as', 'find', 'toggle-mode', 'toggle-sidebar', 'next-tab', 'previous-tab'];
+// T05 で 'toggle-outline' を 'toggle-sidebar' のすぐ後に足し、11 個にした（指示書 §5.4。設計メモ T05「期待値を変えた既存テスト」）
+const ALL: readonly Command[] = [
+  'new',
+  'open',
+  'open-folder',
+  'save',
+  'save-as',
+  'find',
+  'toggle-mode',
+  'toggle-sidebar',
+  'toggle-outline',
+  'next-tab',
+  'previous-tab',
+];
 
 /** 時計を手で進める gate */
 const gateAt = (start = 1000): { gate: ReturnType<typeof createCommandGate>; at(t: number): void } => {
@@ -22,8 +35,10 @@ const gateAt = (start = 1000): { gate: ReturnType<typeof createCommandGate>; at(
 };
 
 describe('COMMANDS と isCommand（§5.2）', () => {
-  it('操作の名前は、指示書の 10 個が、この順に並ぶ', () => {
+  it('操作の名前は、指示書の 11 個が、この順に並ぶ（toggle-outline は toggle-sidebar のすぐ後）', () => {
     expect([...COMMANDS]).toEqual([...ALL]);
+    expect(COMMANDS.length).toBe(11);
+    expect(COMMANDS.indexOf('toggle-outline')).toBe(COMMANDS.indexOf('toggle-sidebar') + 1);
   });
 
   it('どの名前も isCommand が true', () => {

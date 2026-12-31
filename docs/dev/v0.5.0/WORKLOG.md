@@ -155,3 +155,20 @@
   - `src/ui/style.css`: `.workspace` から `position: relative` を外し、`.side` を縦の flex コンテナ（`flex: none; display: flex; flex-direction: column; min-height: 0;`）とした。`.sidebar` と `.outline` を `flex: 1 1 0; min-height: 0; overflow: auto;` に統一し、`.outline[data-overlay='true']` と左枠を削除した。段の頭の「目次」は `.outline::before`（`font-weight: 600`）で出し、段の間の線は `.sidebar:not([hidden]) + .outline:not([hidden])` で両方表示時のみ `border-top: 1px solid var(--line)` を引く形にした。
   - `src/main.ts`: `placeOutline` を廃止して `layoutSide` に一本化し、`#sidebar` と `#outline` の両方に同じ `clampSidebarWidth(sidebarPrefs.width, window.innerWidth)` の幅を設定し、`#sidebar-resizer` の `hidden` を `sidebarEl.hidden && outlineEl.hidden` で制御した。`applyOutline`・`renderSidebar`（フォルダ有無の両分岐）・`pointermove`・`resize`（フォルダ有無を問わず実行）から `layoutSide` を呼ぶようにし、`sync` からの位置更新呼び出しを削除した。
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）
+
+## T05 設計  (2026-12-31 18:27)
+- 変更ファイル: docs/dev/v0.5.0/design/T05.md, tests/commands.test.ts, tests/outline-current-core.test.ts（新規）, tests/outline-current.test.ts（新規）, tests/scroll-sync-jump.test.ts（新規）, tests/workspace-jump.test.ts（新規）, tests/shortcuts-outline.test.ts（新規）, tests/outline-menu-rust.test.ts（新規）, tests/outline-current-static.test.ts（新規）, tests/outline-toggle-wiring.test.ts（新規）
+- 判断したこと:
+  - 押した印の基準は、`onJump` を呼んだ後の `scroller.scrollTop`（`onJump` に渡した `top` ではない）。末尾に近い見出しは `top` まで動けないので、`top` と比べると跳ね返りの `scroll` で押した印がすぐ終わる。`|scrollTop − 基準| <= 1` で保ち、`> 1` で終える。`refresh` でも終え、`ResizeObserver` では終えない。
+  - 見出しの上端は T04 の押したときと同じ式で測り、大きさ 0 の見出し（閉じた `<details>` の中）は `null`。印は `aria-current="true"`、外すときは `removeAttribute`。
+  - `scroll` と `ResizeObserver`（`deps.preview` を観察。あるときだけ）は `requestAnimationFrame` で 1 回にまとめ、`refresh`・`setVisible(true)`・押したときは、その場で付ける。隠している間は、すでに頼んだフレームでも測らない。
+  - 目次の中のスクロールは、行と `root` の `getBoundingClientRect()` の差で `root.scrollTop` だけを変える（`scrollIntoView` は外側も動かす。jsdom の `offsetTop` は 0）。テストは「行が見える範囲に入る」「見えていれば動かさない」「表示画面・窓・フォーカスが動かない」だけを見て、どこまで動かすかは決めない。
+  - `jump(top, line)` は、表示画面を `top`、編集画面を `moveTo` と同じ `scrollTopFor(topOf(line))` に `put` し、`align('preview')` と同じく 3 フレーム合わせ直す。`scrollPreviewTo` は連動中だけ `sync.jump(top, lineAtTop(previewMap(), top))`、それ以外は T04 のまま。跳ね返りを見張る値は、表示画面だけを動かして合わせたときとずれる「最後の 1 画面」の見出しで選んだ（式は設計メモ）。
+  - キーは `keydown` の中で `isFindKey` の後・`isSidebarKey` の前に置き、フォルダの有無とモードにかかわらず `preventDefault` して `gate('toggle-outline', 'key')` を通す。メニューの項目は `enabled: true` で、`FolderMenuItem` に覚えない。`on_menu` は変えない（今でも `markmaid://menu` に流れる）。
+  - 印の見た目は「一覧の今の行と同じ」を、`background` と `color` の値が `.folder-row[aria-current='true']` と同じことで確かめる。
+  - 作業用の試作（`.agy-out/` の中。コミットしない）で設計メモの「実装の方針」を書き、`tests/` の全件（103 ファイル 2253 件。文字を読む 2 ファイルは試作の `main.rs`・`style.css` に向けて別に実行）と、総合チェックの T04・T05・T07 の検査が通ることを確かめた。
+  - 実装の前は、新しい 8 ファイルと書き換えた `tests/commands.test.ts` の 123 件のうち 100 件が「機能がまだ無い」ために落ちる。通る 23 件は見張り。今ある、変えていないテストファイルはすべて通る。`npx tsc --noEmit` の誤りは、まだ無い `currentHeading`・`isOutlineKey`・`ScrollSync.jump`・`Command` の `'toggle-outline'` だけ。
+- 期待値を変えた既存テスト（全件。詳しくは設計メモ T05「期待値を変えた既存テスト」）:
+  - `tests/commands.test.ts`: `ALL` に `'toggle-outline'` を `'toggle-sidebar'` の次に足して 11 個にし、ケース名を「11 個」にした（§5.4、§6 T05 注意）。
+- 外部の事実: `scrollIntoView` は外側のスクロールする箱とビューポートも動かす（<https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView>、2026-12-31）。`requestAnimationFrame` は 1 回きり（<https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame>、2026-12-31）。`ResizeObserver` は描く前に知らせる（<https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver>、2026-12-31）。`aria-current="true"`（<https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current>、2026-12-31）。jsdom 31.3.0 に `scrollIntoView`・`ResizeObserver` が無いこと（実行して確認、2026-12-31）。
+- 未解決: `CmdOrCtrl+Shift+O` の英字 `O` を `muda` 0.22.3 がどう読むかは、ソースを読めず未確認（`CmdOrCtrl+Shift+S` と同じ形なので読めるとみる。読めなくても画面側の `keydown` で動く。朝の目視 (5)）。macOS でキーがメニューと画面の両方に届くかも未確認（v0.4.0 と同じく `createCommandGate` で 1 回にする）。
