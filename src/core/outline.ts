@@ -1,6 +1,3 @@
-/** 目次パネルの固定幅（px）。 */
-export const OUTLINE_WIDTH = 220;
-
 /** 記憶する目次の表示状態。 */
 export interface OutlinePrefs {
   visible: boolean;
@@ -26,12 +23,4 @@ export function parseOutlinePrefs(raw: string | null): OutlinePrefs {
 
   const record = parsed as Record<string, unknown>;
   return { visible: record.visible === true };
-}
-
-/**
- * ウィンドウ幅・一覧の幅・編集モードの有無から、目次を本文の上に重ねて表示するかを判定する。
- */
-export function outlineOverlays(windowWidth: number, sidebarWidth: number, editing: boolean): boolean {
-  const rest = windowWidth - sidebarWidth - OUTLINE_WIDTH;
-  return rest < (editing ? 480 : 320);
 }

@@ -1,7 +1,7 @@
 import { createCommandGate, type Command } from './core/commands';
 import { dirtyMarks } from './core/dirty-marks';
 import { createFolderTree } from './core/folder-tree';
-import { outlineOverlays, parseOutlinePrefs, type OutlinePrefs } from './core/outline';
+import { parseOutlinePrefs, type OutlinePrefs } from './core/outline';
 import { windowTitle } from './core/session';
 import { fileKeyFor, isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
@@ -164,20 +164,19 @@ function saveOutlinePrefs(prefs: OutlinePrefs): void {
 
 const outlinePrefs = loadOutlinePrefs();
 
-/** ウィンドウ幅・一覧幅・モードに応じて目次の重ね合わせ表示と上端位置を更新する。 */
-function placeOutline(): void {
-  if (!outlinePrefs.visible) return;
-  const side = sidebarEl.hidden ? 0 : clampSidebarWidth(sidebarPrefs.width, window.innerWidth);
-  const overlay = outlineOverlays(window.innerWidth, side, tabs.state().mode === 'edit');
-  outlineEl.dataset['overlay'] = String(overlay);
-  outlineEl.style.top = overlay ? `${tabBarEl.hidden ? 0 : tabBarEl.offsetHeight}px` : '';
+/** 左側の一覧と目次の幅をそろえ、少なくとも一方が表示されていれば境界線を表示する。 */
+function layoutSide(): void {
+  const width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
+  sidebarEl.style.width = width;
+  outlineEl.style.width = width;
+  sidebarResizerEl.hidden = sidebarEl.hidden && outlineEl.hidden;
 }
 
-/** 目次の表示状態と切り替えボタン・配置を同期する。 */
+/** 目次の表示状態と切り替えボタン・左側の配置を同期する。 */
 function applyOutline(): void {
   toggleOutlineButton.setAttribute('aria-pressed', String(outlinePrefs.visible));
   outline.setVisible(outlinePrefs.visible);
-  placeOutline();
+  layoutSide();
 }
 
 /** 目次の表示状態を変更して保存・反映する。 */
@@ -237,22 +236,19 @@ function renderSidebar(): void {
   if (folder === null) {
     toggleSidebarButton.hidden = true;
     sidebarEl.hidden = true;
-    sidebarResizerEl.hidden = true;
-    placeOutline();
+    layoutSide();
     return;
   }
   toggleSidebarButton.hidden = false;
   toggleSidebarButton.setAttribute('aria-pressed', String(sidebarPrefs.visible));
   sidebarEl.hidden = !sidebarPrefs.visible;
-  sidebarResizerEl.hidden = !sidebarPrefs.visible;
-  sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
   if (!folderMenuOn) {
     folderMenuOn = true;
     void setFolderMenu(true).catch(() => {});
   }
   const rows = tree.rows();
   folderList.render(folder.name, rows, active, dirtyMarks(rows, paths));
-  placeOutline();
+  layoutSide();
 }
 
 /** サイドバーの表示状態を変更して保存・再描画する。 */
@@ -300,7 +296,6 @@ function sync(): void {
     appWindow.setTitle(title).catch(() => {});
   }
   toggleButton.setAttribute('aria-pressed', String(state.mode === 'edit'));
-  placeOutline();
   preview.setTasksEnabled?.(state.mode === 'view');
 
   const ids = new Set(list.map((t) => t.id));
@@ -521,8 +516,7 @@ window.addEventListener('pointermove', (e) => {
     sidebarDrag.startWidth + (e.clientX - sidebarDrag.startX),
     window.innerWidth,
   );
-  sidebarEl.style.width = `${sidebarPrefs.width}px`;
-  placeOutline();
+  layoutSide();
 });
 const endSidebarDrag = (): void => {
   if (sidebarDrag === null) return;
@@ -532,9 +526,7 @@ const endSidebarDrag = (): void => {
 window.addEventListener('pointerup', endSidebarDrag);
 window.addEventListener('pointercancel', endSidebarDrag);
 window.addEventListener('resize', () => {
-  placeOutline();
-  if (tree.folder() === null) return;
-  sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
+  layoutSide();
 });
 
 appWindow.onDrop((paths) => void tabs.openPaths(paths)).catch(() => {});

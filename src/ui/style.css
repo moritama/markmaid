@@ -256,7 +256,6 @@ body {
 }
 
 .workspace {
-  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -267,10 +266,17 @@ body {
   display: flex;
   flex-direction: column;
 }
-.sidebar {
+.side {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sidebar {
+  flex: 1 1 0;
   width: 240px;
   min-width: 160px;
+  min-height: 0;
   overflow: auto;
   padding: 0.25rem 0;
   background: var(--soft);
@@ -343,23 +349,29 @@ body {
   overflow-wrap: anywhere;
 }
 .outline {
-  flex: none;
-  width: 220px;
+  flex: 1 1 0;
+  width: 240px;
+  min-height: 0;
   overflow: auto;
   padding: 0.25rem 0;
-  border-left: 1px solid var(--line);
   background: var(--soft);
   font-size: 0.8125rem;
 }
 .outline[hidden] {
   display: none;
 }
-.outline[data-overlay='true'] {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  box-shadow: 0 2px 8px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
+.outline::before {
+  content: '目次';
+  display: block;
+  padding: 0.25rem 0.75rem;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar:not([hidden]) + .outline:not([hidden]) {
+  border-top: 1px solid var(--line);
 }
 .outline-row {
   display: block;

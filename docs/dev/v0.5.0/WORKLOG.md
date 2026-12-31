@@ -146,3 +146,12 @@
 - 外部の事実: フレックスの子の自動の最小の大きさと `min-height: 0`（<https://drafts.csswg.org/css-flexbox-1/#min-size-auto>、2026-12-31）。`flex: <数>` は `<数> 1 0` で、空きを係数の割合で分ける（<https://drafts.csswg.org/css-flexbox-1/#flex-common>、2026-12-31）。`[hidden]` の `display: none` はブラウザの既定の規則で、作者の `display` で上書きされる（<https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements>、2026-12-31）。`A + B` と `:not([hidden])`（<https://www.w3.org/TR/selectors-4/>、2026-12-31）。
 - 未解決: なし。
 - テストレビューへの対応: 採用 3 件・却下 0 件。フォルダありで両方出ているときの `resize` で一覧と目次の両方の幅が収め直されること、main.ts を動かした後も `#outline` の子が `button.outline-row` だけであること（`tests/side-wiring.test.ts`）を足した。段の間の線の判定を「合う規則を書いた順に見て、最後に残る宣言で決める」に替え（`tests/side-static.test.ts`。§5.5 は線の消し方を決めていないため、後の規則で打ち消す書き方も通す）、判定の道具を確かめるケースを足した。実装の前は side-static 18 件中 12 件、side-wiring 19 件中 18 件が落ちる。`npx tsc --noEmit` の誤りは 0。設計メモの「テストレビューへの対応」に詳しく書いた。
+
+## T07 実装  (2026-12-31 18:10)
+- 変更ファイル: index.html, src/core/outline.ts, src/ui/style.css, src/main.ts
+- 判断したこと:
+  - `index.html`: `.workspace` 内で `#side.side` の中に `#sidebar`（上の段）と `#outline`（下の段）を配置し、`#side` には `hidden` も `style` も付けない構成とした。
+  - `src/core/outline.ts`: `OUTLINE_WIDTH` と `outlineOverlays` を削除し、`OutlinePrefs` と `parseOutlinePrefs` のみを残した。
+  - `src/ui/style.css`: `.workspace` から `position: relative` を外し、`.side` を縦の flex コンテナ（`flex: none; display: flex; flex-direction: column; min-height: 0;`）とした。`.sidebar` と `.outline` を `flex: 1 1 0; min-height: 0; overflow: auto;` に統一し、`.outline[data-overlay='true']` と左枠を削除した。段の頭の「目次」は `.outline::before`（`font-weight: 600`）で出し、段の間の線は `.sidebar:not([hidden]) + .outline:not([hidden])` で両方表示時のみ `border-top: 1px solid var(--line)` を引く形にした。
+  - `src/main.ts`: `placeOutline` を廃止して `layoutSide` に一本化し、`#sidebar` と `#outline` の両方に同じ `clampSidebarWidth(sidebarPrefs.width, window.innerWidth)` の幅を設定し、`#sidebar-resizer` の `hidden` を `sidebarEl.hidden && outlineEl.hidden` で制御した。`applyOutline`・`renderSidebar`（フォルダ有無の両分岐）・`pointermove`・`resize`（フォルダ有無を問わず実行）から `layoutSide` を呼ぶようにし、`sync` からの位置更新呼び出しを削除した。
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）
