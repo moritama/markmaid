@@ -101,3 +101,17 @@
   - `src/core/folder-tree.ts`: `FolderTree.openFrom` を追加し、既存の競合制御付き `open` 経路へ委譲した。
   - `src/main.ts`: `rememberFile` を Promise チェーンで直列化して失敗を握りつぶし後続を止めないようにし、`guardClose` では `Promise.all([tabMemory.settled(), remembering])` を単一の `raceTimeout(..., 1000)` で待機する形にした。`tauriRecent.onFolder` / `tauriRecent.onMissing` の購読も例外・拒否が漏れないよう保護した。
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）
+
+## T04 設計  (2026-12-31 15:02)
+- 変更ファイル: docs/dev/v0.5.0/design/T04.md, tests/outline-core.test.ts, tests/outline.test.ts, tests/outline-workspace.test.ts, tests/outline-static.test.ts, tests/outline-wiring.test.ts
+- 判断したこと:
+  - 行の文字は `textContent` の空白の続きを 1 つにまとめ、前後の空白も除く（指示書に「前後」の明記は無いが、総合チェックの期待値と見た目から）。空白だけの見出しは「文字の無い見出し」として `alt` か「（文字の無い見出し）」。
+  - `onJump` には見出しの上端をそのまま渡す（届く所に収めるのはブラウザの `scrollTop`）。押したときは祖先の閉じた `details` だけを外側まで開いてから測る（閉じた中身は `content-visibility: hidden` で、測った値が当てにならない）。
+  - `scrollPreviewTo` は `aim = null` にしてから `scrollTop = top`。図を待っている間に、適用した値と同じ所へ動かしても戻されないことと、その間に別のタブへ移ったときに動かした位置を覚えることをテストにした。
+  - 重ねる判定の「一覧の幅」は、`#sidebar` が見えていれば `clampSidebarWidth(sidebarPrefs.width, innerWidth)`、隠れていれば 0。決め直すのは、出すとき・`resize`・一覧の出し入れと幅・`sync()`（モードとタブ）。隠している間は決めなくてよい。
+  - 「ツールバーとタブより下」は位置のこととし、重ねるときは `main.ts` が `style.top` をタブの列の高さ（`offsetHeight`、隠れていれば 0）にする。jsdom では高さが 0 なのでテストせず、目視 (3) で見る。z-index は検索欄（10）より小さいことを CSS の文字で確かめる。
+  - 「隠している間は見出しを調べない」は、`preview` の `querySelectorAll`・`querySelector`・`getElementsByTagName`・`getElementsByClassName`、`document` の `createTreeWalker`・`createNodeIterator`・`querySelectorAll`、`getBoundingClientRect` の呼び出しの数で確かめる。
+  - 作業用の試作（`.agy-out/` の中。コミットしない）で `src/` と `index.html`・`style.css` を差し替え、新しい 5 ファイルと今あるテストファイルの 2121 件が通ることを確かめた（落ちた 1 件は、ファイルの文字を読む H1 のテストで、試作の差し替えがファイルの読み取りに届かないため）。`aim = null` を外す・隠している間も作る、の 2 通りに壊すと、それぞれ 2 件・3 件が落ちることも確かめた。
+  - 実装の前は、新しい 5 ファイルの 95 件のうち 92 件が「機能がまだ無い」ために落ちる（`tests/outline-core.test.ts`・`tests/outline.test.ts` はモジュールが無くて読み込めない。ほかは `scrollPreviewTo`・`#toggle-outline`・`#outline`・CSS の規則が無い）。通る 3 件は見張り（前からある要素がそのまま残る、目次が display を決めるなら `[hidden]` で隠れる、z-index が検索欄より小さい。後の 2 件は規則が無い間は空で通る）。`npx tsc --noEmit` の誤りは、まだ無い `src/core/outline`・`src/ui/outline`・`Workspace.scrollPreviewTo` についてのものだけ。
+- 外部の事実: `scrollTop` の setter は「scroll an element」で届く範囲に収める、`getBoundingClientRect` は箱の無い要素で 0 の `DOMRect`（<https://drafts.csswg.org/cssom-view/>、2026-12-31）。`details` の `open` は属性を映し、閉じた中身は `content-visibility: hidden`（<https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element>、<https://html.spec.whatwg.org/multipage/rendering.html#the-details-and-summary-elements>、2026-12-31）。`localStorage` は `SecurityError`・`QuotaExceededError` を出すことがある（<https://html.spec.whatwg.org/multipage/webstorage.html>、2026-12-31）。`title` はツールチップの補足（<https://html.spec.whatwg.org/multipage/dom.html#the-title-attribute>、2026-12-31）。`text-overflow`（<https://www.w3.org/TR/css-overflow-3/#text-overflow>、2026-12-31）。ほかは §7.1。
+- 未解決: なし。
