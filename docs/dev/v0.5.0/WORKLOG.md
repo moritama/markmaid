@@ -16,3 +16,15 @@
 ```
 
 ---
+
+## T01 設計  (2026-12-31 11:54)
+- 変更ファイル: docs/dev/v0.5.0/design/T01.md, tests/history-rust.test.ts, tests/history-wiring.test.ts, tests/tab-memory.test.ts
+- 判断したこと:
+  - 記録の 1 行目は `\r` を除いて完全一致のときだけ読む。絶対パスは `Path::is_absolute`、制御文字は `char::is_control`。重なりは先のものを残す。`tab` は件数で切らない（上限の指示が無く、切るとタブが黙って減るため）。`active` 行は最初のものを使い、全部読んだ後に `tabs` に無ければ `None`。
+  - 一時ファイルの名前を `history.txt.tmp`（記録のファイル名 + `.tmp`）に決め、「前の書きかけ」のテストに使う。`open` は一時ファイルを読まない。消さない（H5）。
+  - `Store::open` はファイルの中身で置き換える（`open` の前の `update` の中身は捨てる）。`update` は鍵を持ったまま書く（続けて変えても、ファイルが最後の中身とそろう）。
+  - `createTabMemory`: `start()` の前に `update` が無ければ `start()` でも保存しない（空で上書きしない。安全側）。`start()` の前の `settled()` はすぐ終わる。`save` の同期の例外も外に出さない。失敗の後に自分から繰り返さない。中身（並びと active）で同じかを比べる。
+  - `restore_tabs` の `allow_file` は本体の中で直接呼ぶ形に決め、`allow_file` を呼ぶ関数が今までの所と `restore_tabs` だけであることを文字で確かめる（H6）。
+  - テスト自身の誤りを除くため、参照用の実装（作業用の場所。コミットしない）でテストが全件通ること、わざと壊すと落ちること、型検査が通ることを確かめた。実装の前は、まだ無いモジュール・関数のためだけに失敗することを確かめた。
+- 外部の事実: async のコマンドは借用の引数（`State<'_, T>` など）をそのまま取れず、所有の型にするか `Result` を返す。引数は camelCase のキーで渡す — https://v2.tauri.app/develop/calling-rust/（2026-12-31）。JS の `null` が `Option<String>` の `None` になることは未確認（安全側の扱いを設計メモに記載）。ほかは §7.1。
+- 未解決: なし
