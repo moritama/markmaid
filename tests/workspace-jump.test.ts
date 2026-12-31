@@ -141,18 +141,39 @@ describe('跳ね返りで行き先がずれない（§5.3、§6 T05 うまくい
   // 表示画面だけを動かして跳ね返りで合わせると、次のようにずれる（このテストが見張るもの）:
   // - 上端 7200: referenceTop = 7200 + (7200 − 7000) ÷ 500 × 500 = 7400 → 185 行目 → 編集画面 (3700 + 3000) ÷ 2 = 3350
   // - 上端 7600: 表示画面は末尾（7500）なので、編集画面は末尾 3500
-  it.each([
+  // 跳ね返りは、1 つの画面から「動かした直後」と「続くフレームの間（150 ms より前）」に届く形と、
+  // 150 ms より遅れて 1 回だけ届く形で見る。続くフレームで表示画面に top をもう一度入れるかどうかは、
+  // 設計メモで任意なので、どちらの作りでも通る形にしてある（テストレビューへの対応）。
+  const cases = [
     { top: 7200, v: 7200, e: 3300 },
     { top: 7600, v: 7500, e: 3400 },
     { top: 2000, v: 2000, e: 1000 },
-  ])('上端 $top: 両方の画面から scroll が届き、フレームが進んでも、どちらも動かない', async ({ top, v, e }) => {
+  ];
+  it.each(cases)('上端 $top: 両方の画面から scroll が届き、フレームが進んでも、どちらも動かない', async ({ top, v, e }) => {
     const s = await editing();
     s.ws.scrollPreviewTo(top);
     echo(s.v);
     echo(s.e);
+    expect(s.v.scrollTop).toBe(v);
+    expect(s.e.scrollTop).toBeCloseTo(e, 3);
+    // 続くフレームの間（150 ms より前）にも届く
+    for (let i = 0; i < 4; i += 1) {
+      await wait(16);
+      echo(s.e);
+      echo(s.v);
+    }
+    await wait(SETTLE_MS);
+    expect(s.v.scrollTop).toBe(v);
+    expect(s.e.scrollTop).toBeCloseTo(e, 3);
+  });
+
+  it.each(cases)('上端 $top: 跳ね返りが 150 ms より遅れて届いても、どちらも動かない', async ({ top, v, e }) => {
+    const s = await editing();
+    s.ws.scrollPreviewTo(top);
     await wait(SETTLE_MS);
     echo(s.e);
     echo(s.v);
+    await wait(SETTLE_MS);
     expect(s.v.scrollTop).toBe(v);
     expect(s.e.scrollTop).toBeCloseTo(e, 3);
   });
