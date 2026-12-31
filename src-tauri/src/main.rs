@@ -21,21 +21,6 @@ const OPEN_FILES_EVENT: &str = "markmaid://open-files";
 #[derive(Default)]
 struct PendingFiles(Mutex<Vec<String>>);
 
-/// 「一覧を出す・隠す」のメニュー項目。フォルダを開いたら有効化する
-#[derive(Default)]
-struct FolderMenuItem(Mutex<Option<MenuItem<tauri::Wry>>>);
-
-/// フォルダの開閉状態に応じて「一覧を出す・隠す」メニュー項目の有効・無効を切り替える
-#[tauri::command]
-async fn set_folder_menu(app: tauri::AppHandle, open: bool) -> Result<(), String> {
-    let state = app.state::<FolderMenuItem>();
-    let guard = state.0.lock().map_err(|e| e.to_string())?;
-    if let Some(item) = guard.as_ref() {
-        item.set_enabled(open).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 /// 開けるファイルなら fs プラグインの範囲に 1 件だけ許可し、貯めて画面に知らせる
 fn queue_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, path: PathBuf) {
     if !paths::is_openable_file(&path) {
@@ -430,7 +415,6 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(PendingFiles::default())
         .manage(folders::OpenFolder::default())
-        .manage(FolderMenuItem::default())
         .manage(history::Store::default())
         .manage(RecentMenus::default())
         .manage(PendingRecentFolder::default())
@@ -442,7 +426,6 @@ fn main() {
             restore_folder,
             list_folder,
             allow_folder_file,
-            set_folder_menu,
             restore_tabs,
             remember_tabs,
             remember_file,
@@ -596,13 +579,6 @@ fn on_menu(app: &tauri::AppHandle, id: &str) {
     }
 }
 
-/// 「一覧を出す・隠す」のメニュー項目を状態に保持する
-fn remember_folder_item(app: &tauri::AppHandle, item: &MenuItem<tauri::Wry>) {
-    if let Ok(mut slot) = app.state::<FolderMenuItem>().0.lock() {
-        *slot = Some(item.clone());
-    }
-}
-
 /// Windows 向けメニュー（キーは登録せず、\t の後ろに文字として表示する。H11）
 #[cfg_attr(not(windows), allow(dead_code))]
 fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
@@ -675,11 +651,10 @@ fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri
     let toggle_sidebar = MenuItem::with_id(
         app,
         "toggle-sidebar",
-        "一覧を出す・隠す\tCtrl+B",
-        false,
+        "サイドバーを出す・隠す\tCtrl+B",
+        true,
         None::<&str>,
     )?;
-    remember_folder_item(app, &toggle_sidebar);
     let toggle_outline = MenuItem::with_id(
         app,
         "toggle-outline",
@@ -802,11 +777,10 @@ fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
     let toggle_sidebar = MenuItem::with_id(
         app,
         "toggle-sidebar",
-        "一覧を出す・隠す",
-        false,
+        "サイドバーを出す・隠す",
+        true,
         Some("CmdOrCtrl+B"),
     )?;
-    remember_folder_item(app, &toggle_sidebar);
     let toggle_outline = MenuItem::with_id(
         app,
         "toggle-outline",

@@ -4,12 +4,13 @@ import { createFolderTree } from './core/folder-tree';
 import { parseOutlinePrefs, type OutlinePrefs } from './core/outline';
 import { windowTitle } from './core/session';
 import { fileKeyFor, isFindKey, isOutlineKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
+import { parseSidePrefs, type SidePrefs } from './core/side-layout';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
 import { createTabMemory, savedTabs } from './core/tab-memory';
 import { createTabs } from './core/tabs';
 import { toggleTask } from './core/tasks';
 import { appVersion } from './platform/tauri-app-info';
-import { onMenuCommand, setFolderMenu } from './platform/tauri-commands';
+import { onMenuCommand } from './platform/tauri-commands';
 import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
 import { tauriFileKey } from './platform/tauri-file-key';
@@ -27,6 +28,7 @@ import { createFolderList } from './ui/folder-list';
 import { attachLinkHandler } from './ui/links';
 import { createOutline } from './ui/outline';
 import { createPreview } from './ui/preview';
+import { createSide } from './ui/side';
 import { createTabBar } from './ui/tab-bar';
 import { createWorkspace } from './ui/workspace';
 
@@ -36,11 +38,9 @@ const editorPane = document.querySelector<HTMLElement>('#editor')!;
 const tabBarEl = document.querySelector<HTMLElement>('#tab-bar')!;
 const scroller = document.querySelector<HTMLElement>('.preview-pane') ?? undefined;
 const toggleButton = document.querySelector<HTMLButtonElement>('#toggle-mode')!;
-const toggleOutlineButton = document.querySelector<HTMLButtonElement>('#toggle-outline')!;
 const outlineEl = document.querySelector<HTMLElement>('#outline')!;
 const openButton = document.querySelector<HTMLButtonElement>('#open')!;
 const openFolderButton = document.querySelector<HTMLButtonElement>('#open-folder')!;
-const toggleSidebarButton = document.querySelector<HTMLButtonElement>('#toggle-sidebar')!;
 const sidebarEl = document.querySelector<HTMLElement>('#sidebar')!;
 const sidebarResizerEl = document.querySelector<HTMLElement>('#sidebar-resizer')!;
 const status = document.querySelector<HTMLElement>('.status')!;
@@ -164,27 +164,27 @@ function saveOutlinePrefs(prefs: OutlinePrefs): void {
 
 const outlinePrefs = loadOutlinePrefs();
 
-/** 左側の一覧と目次の幅をそろえ、少なくとも一方が表示されていれば境界線を表示する。 */
-function layoutSide(): void {
-  const width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
-  sidebarEl.style.width = width;
-  outlineEl.style.width = width;
-  sidebarResizerEl.hidden = sidebarEl.hidden && outlineEl.hidden;
+const SIDE_STORAGE_KEY = 'markmaid.side';
+
+/** 保存された左側の段の設定を読み取る。読み取り失敗時は既定値を返す。 */
+function loadSidePrefs(): SidePrefs {
+  try {
+    return parseSidePrefs(localStorage.getItem(SIDE_STORAGE_KEY));
+  } catch {
+    return parseSidePrefs(null);
+  }
 }
 
-/** 目次の表示状態と切り替えボタン・左側の配置を同期する。 */
-function applyOutline(): void {
-  toggleOutlineButton.setAttribute('aria-pressed', String(outlinePrefs.visible));
-  outline.setVisible(outlinePrefs.visible);
-  layoutSide();
+/** 左側の段の設定を保存する。保存できない環境でも例外を出さずに続ける。 */
+function saveSidePrefs(prefs: SidePrefs): void {
+  try {
+    localStorage.setItem(SIDE_STORAGE_KEY, JSON.stringify({ folderOpen: prefs.folderOpen, split: prefs.split }));
+  } catch {
+    // ストレージ無効時や容量超過時も表示操作自体は続行する
+  }
 }
 
-/** 目次の表示状態を変更して保存・反映する。 */
-function setOutlineVisible(visible: boolean): void {
-  outlinePrefs.visible = visible;
-  saveOutlinePrefs(outlinePrefs);
-  applyOutline();
-}
+const sidePrefs = loadSidePrefs();
 
 const folderList = createFolderList(sidebarEl, {
   onToggle: (relative) => void tree.toggle(relative),
@@ -195,6 +195,54 @@ const tree = createFolderTree({
   folders: tauriFolders,
   onChange: () => renderSidebar(),
 });
+
+const side = createSide(document, {
+  onToggleFolder: () => {
+    sidePrefs.folderOpen = !sidePrefs.folderOpen;
+    saveSidePrefs(sidePrefs);
+    layoutSide();
+  },
+  onToggleOutline: () => {
+    outlinePrefs.visible = !outlinePrefs.visible;
+    saveOutlinePrefs(outlinePrefs);
+    layoutSide();
+  },
+  onOpenFolder: () => openFolder(),
+  onSplit: (split, done) => {
+    sidePrefs.split = split;
+    if (done) saveSidePrefs(sidePrefs);
+    layoutSide();
+  },
+});
+
+let shownOutlineVisible: boolean | null = null;
+
+/** 左側の二段と幅を描画し、目次の表示状態が変わったときだけ目次本体を更新する。 */
+function layoutSide(): void {
+  const folder = tree.folder();
+  side.render({
+    visible: sidebarPrefs.visible,
+    width: clampSidebarWidth(sidebarPrefs.width, window.innerWidth),
+    folderName: folder === null ? null : folder.name,
+    folderOpen: sidePrefs.folderOpen,
+    outlineOpen: outlinePrefs.visible,
+    split: sidePrefs.split,
+  });
+  const nextOutlineVisible = sidebarPrefs.visible && outlinePrefs.visible;
+  if (shownOutlineVisible !== nextOutlineVisible) {
+    shownOutlineVisible = nextOutlineVisible;
+    outline.setVisible(nextOutlineVisible);
+  }
+}
+
+/** フォルダを開けたときに左側全体とフォルダの段を開いて保存・反映する。 */
+function revealFolderSection(): void {
+  sidebarPrefs.visible = true;
+  sidePrefs.folderOpen = true;
+  saveSidebarPrefs(sidebarPrefs);
+  saveSidePrefs(sidePrefs);
+  layoutSide();
+}
 
 /** フォルダ一覧からファイルを開き、許可失敗時は通知して一覧を読み直す。 */
 function openFromFolder(relative: string): void {
@@ -211,8 +259,6 @@ function openFromFolder(relative: string): void {
 
 /** 最後にサイドバーを描画したときの「見ているパスと未保存パス集合」を表す鍵。 */
 let lastSidebarKey: string | null = null;
-/** メニューの「一覧を出す・隠す」を有効化済みかどうか。 */
-let folderMenuOn = false;
 
 /** タブ一覧から、ファイルパスを持つ未保存ドキュメントのパス一覧を返す。 */
 function dirtyPaths(): string[] {
@@ -227,35 +273,17 @@ function sidebarKey(activePath: string | null, paths: readonly string[]): string
   return JSON.stringify([activePath, [...paths].sort()]);
 }
 
-/** フォルダツリーの状態に合わせてサイドバーと切り替えボタンの表示を同期する。 */
+/** フォルダツリーの状態に合わせてサイドバーの一覧と左側の表示を同期する。 */
 function renderSidebar(): void {
   const active = tabs.state().path;
   const paths = dirtyPaths();
   lastSidebarKey = sidebarKey(active, paths);
   const folder = tree.folder();
-  if (folder === null) {
-    toggleSidebarButton.hidden = true;
-    sidebarEl.hidden = true;
-    layoutSide();
-    return;
+  if (folder !== null) {
+    const rows = tree.rows();
+    folderList.render('', rows, active, dirtyMarks(rows, paths));
   }
-  toggleSidebarButton.hidden = false;
-  toggleSidebarButton.setAttribute('aria-pressed', String(sidebarPrefs.visible));
-  sidebarEl.hidden = !sidebarPrefs.visible;
-  if (!folderMenuOn) {
-    folderMenuOn = true;
-    void setFolderMenu(true).catch(() => {});
-  }
-  const rows = tree.rows();
-  folderList.render(folder.name, rows, active, dirtyMarks(rows, paths));
   layoutSide();
-}
-
-/** サイドバーの表示状態を変更して保存・再描画する。 */
-function setSidebarVisible(visible: boolean): void {
-  sidebarPrefs.visible = visible;
-  saveSidebarPrefs(sidebarPrefs);
-  renderSidebar();
 }
 
 let checking = false;
@@ -396,7 +424,7 @@ function openFolder(): void {
   void tree
     .choose()
     .then((opened) => {
-      if (opened) setSidebarVisible(true);
+      if (opened) revealFolderSection();
     })
     .catch(() => {
       status.textContent = 'フォルダを開けませんでした。';
@@ -429,10 +457,23 @@ function runCommand(command: Command): void {
       void toggleMode();
       break;
     case 'toggle-sidebar':
-      if (tree.folder() !== null) setSidebarVisible(!sidebarPrefs.visible);
+      sidebarPrefs.visible = !sidebarPrefs.visible;
+      saveSidebarPrefs(sidebarPrefs);
+      layoutSide();
       break;
     case 'toggle-outline':
-      setOutlineVisible(!outlinePrefs.visible);
+      if (sidebarPrefs.visible && outlinePrefs.visible) {
+        outlinePrefs.visible = false;
+        saveOutlinePrefs(outlinePrefs);
+      } else {
+        if (!sidebarPrefs.visible) {
+          sidebarPrefs.visible = true;
+          saveSidebarPrefs(sidebarPrefs);
+        }
+        outlinePrefs.visible = true;
+        saveOutlinePrefs(outlinePrefs);
+      }
+      layoutSide();
       break;
     case 'next-tab':
       tabs.next();
@@ -469,10 +510,8 @@ window.addEventListener(
       return;
     }
     if (isSidebarKey(input, isMac)) {
-      if (tree.folder() !== null) {
-        e.preventDefault();
-        if (gate('toggle-sidebar', 'key')) runCommand('toggle-sidebar');
-      }
+      e.preventDefault();
+      if (gate('toggle-sidebar', 'key')) runCommand('toggle-sidebar');
       return;
     }
     const tabKey = tabKeyFor(input, isMac);
@@ -496,13 +535,8 @@ window.addEventListener(
   { capture: true },
 );
 toggleButton.addEventListener('click', () => void toggleMode());
-toggleOutlineButton.addEventListener('click', () => setOutlineVisible(!outlinePrefs.visible));
 openButton.addEventListener('click', () => void tabs.openWithDialog());
 openFolderButton.addEventListener('click', () => openFolder());
-toggleSidebarButton.addEventListener('click', () => {
-  if (tree.folder() === null) return;
-  setSidebarVisible(!sidebarPrefs.visible);
-});
 
 let sidebarDrag: { startX: number; startWidth: number } | null = null;
 sidebarResizerEl.addEventListener('pointerdown', (e) => {
@@ -558,7 +592,7 @@ function openRecentFolder(): void {
   void tree
     .openFrom(() => tauriRecent.takeFolder())
     .then((opened) => {
-      if (opened) setSidebarVisible(true);
+      if (opened) revealFolderSection();
     })
     .catch(() => {
       status.textContent = 'フォルダを開けませんでした。';
@@ -590,7 +624,7 @@ setInterval(() => {
   if (document.visibilityState === 'visible') checkExternal();
 }, 2000);
 
-applyOutline();
+layoutSide();
 sync();
 // 版を取れなくても、空のまま使える
 appVersion().then((v) => {

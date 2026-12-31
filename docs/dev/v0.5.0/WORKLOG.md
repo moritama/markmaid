@@ -222,3 +222,16 @@
 - 外部の事実: jsdom 31.3.0 の `style.flex` の読み分けと `setPointerCapture` の例外（`node_modules/` のソースと試作で確認）。Tauri は新しい API を使わない。
 - 未解決: なし。
 - テストレビューへの対応（2027-01-01）: 採用 3 件・却下 0 件。フォルダが無いときの開閉で、見出しの `aria-expanded` も確かめるようにした（1 件）。段の部品を見分ける条件に「`core/side-layout` を読み込む」「`aria-expanded` と `pointerdown` を両方扱う」を足し、main.ts から要素を渡す形でも通るようにした。HTML を文字列から作らない確かめは、`preview.ts` のほかの `src/ui/` すべてに広げた（1 件）。左側を隠しフォルダの段を畳んだまま、ツールバー・メニューの「フォルダを開く」を取り消したら何も変わらないことを足した（1 件、`it.each` 2 件）。詳しくは設計メモ T08「テストレビューへの対応」。試作で `side-sections-wiring` は全件通る。`side-sections-static` の段の部品の 1 件は、前と同じく試作では確かめられない（試作の `side.ts` が `side-divider` と `core/side-layout` の両方を含むことを読んで確かめた）。実装の前は 2 ファイルで 55 件が落ちる。`npx tsc --noEmit` の誤りは `../src/core/side-layout` が無い 1 件だけ。全件の再実行はしていない（未実行）。
+
+## T08 実装  (2027-01-01 06:55)
+- タスク ID・工程: T08 実装
+- 変更ファイル: src/core/side-layout.ts（新規）, src/ui/side.ts（新規）, src/ui/folder-list.ts, src/main.ts, index.html, src/ui/style.css, src/platform/tauri-commands.ts, src-tauri/src/main.rs, README.md
+- 判断したこと:
+  - `src/core/side-layout.ts` に `SECTION_MIN_HEIGHT`、`parseSidePrefs`、`clampSplit` を実装し、`split` は `0 < split < 1` かつ有限数のときのみ採用し、高さが 160 px 以下または `NaN` のときは `clampSplit` で `0.5` を返すようにした。
+  - `src/ui/side.ts` に `createSide` を作り、段の見出しのクリック、境目の上下ドラッグ（左ボタンのみ・ずれ保持・`setPointerCapture` の `try/catch`・離したときと `pointercancel` のみ `done = true`）、`#side` / `#sidebar-resizer` / `#sidebar` / `#folder-empty` / `#side-divider` の `hidden` 制御と `style.flex` 設定をまとめた。`#sidebar` などの属性は変化があるときだけ書き換えるようにした。
+  - `#outline.hidden` と見出しの構築は `src/ui/outline.ts` を変更せず、`main.ts` の `layoutSide()` が `sidebarPrefs.visible && outlinePrefs.visible` の変化時のみ `outline.setVisible(...)` を呼ぶことで、左側全体の非表示中や段の折りたたみ中に見出しを調べないようにした。
+  - `src/ui/folder-list.ts` は `name === ''` のとき `.folder-name` 要素を作らないようにし、`main.ts` からは空文字で呼び出すようにした。
+  - `src-tauri/src/main.rs` と `src/platform/tauri-commands.ts` から `FolderMenuItem`・`remember_folder_item`・`set_folder_menu`・`setFolderMenu` を削除し、Windows / macOS メニューの `toggle-sidebar` を「サイドバーを出す・隠す」（初期有効 `true`）へ変更した。
+  - `README.md` に左側の段の見出し開閉・境目ドラッグ・Cmd+B / Ctrl+B と「表示」メニューでの全体出し入れを追記し、「一覧」「目次」ボタンと高さ割合不可の記述を削除し、キー表の項目名に「一覧」を残した。
+  - `./node_modules/.bin/tsc --noEmit` で型エラーが無いことを確認した（`npx tsc --noEmit` はサンドボックス制約で終了コード 255 のため直接実行した）。`npm test`・`npm run build`・`cargo check` はスクリプト側で実行するため未実行。
+- 未解決: なし

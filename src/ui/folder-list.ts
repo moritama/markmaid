@@ -132,10 +132,12 @@ export function createFolderList(root: HTMLElement, deps: FolderListDeps): Folde
       // 残った要素の並びを壊さないようカーソルを先頭から進めて挿入する
       let cursor: ChildNode | null = root.firstChild;
 
-      const header = document.createElement('div');
-      header.className = 'folder-name';
-      header.textContent = name;
-      root.insertBefore(header, cursor);
+      if (name !== '') {
+        const header = document.createElement('div');
+        header.className = 'folder-name';
+        header.textContent = name;
+        root.insertBefore(header, cursor);
+      }
 
       const usedKeys = new Set<string>();
       const nextRowEls = new Map<string, HTMLButtonElement>();

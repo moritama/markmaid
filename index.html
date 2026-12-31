@@ -9,18 +9,24 @@
   </head>
   <body>
     <header class="toolbar">
-      <button id="toggle-sidebar" type="button" aria-pressed="false" aria-controls="sidebar" title="一覧を出す・隠す" hidden>一覧</button>
       <button id="open" type="button" title="ファイルを開く">開く</button>
       <button id="open-folder" type="button" title="フォルダを開く">フォルダを開く</button>
       <button id="toggle-mode" type="button" aria-pressed="false" title="閲覧と編集を切り替える">編集</button>
-      <button id="toggle-outline" type="button" aria-pressed="false" aria-controls="outline" title="目次を出す・隠す">目次</button>
       <p class="status" role="status"></p>
       <span id="version" class="version" title="Markmaid のバージョン"></span>
     </header>
     <div class="workspace">
-      <div id="side" class="side">
-        <nav id="sidebar" class="sidebar" aria-label="フォルダの一覧" hidden></nav>
-        <nav id="outline" class="outline" aria-label="目次" hidden></nav>
+      <div id="side" class="side" hidden>
+        <section id="folder-section" class="side-section">
+          <button id="folder-header" class="side-header" type="button" aria-expanded="true" aria-controls="sidebar"></button>
+          <nav id="sidebar" class="sidebar" aria-label="フォルダの一覧" hidden></nav>
+          <div id="folder-empty" class="folder-empty" hidden><button id="open-folder-side" type="button">フォルダを開く</button></div>
+        </section>
+        <div id="side-divider" class="side-divider" role="separator" aria-orientation="horizontal" aria-label="段の高さ" hidden></div>
+        <section id="outline-section" class="side-section">
+          <button id="outline-header" class="side-header" type="button" aria-expanded="false" aria-controls="outline">目次</button>
+          <nav id="outline" class="outline" aria-label="目次" hidden></nav>
+        </section>
       </div>
       <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="一覧の幅" hidden></div>
       <div class="content">
