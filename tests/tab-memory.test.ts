@@ -301,6 +301,29 @@ describe('createTabMemory（§3.3）', () => {
       expect(d.save.mock.calls[n]).toEqual([t(['/b.md'])]);
     });
 
+    it('保存の途中に届いたものは、動いている保存が失敗しても捨てず、最後の 1 つを続けて保存する', async () => {
+      const d = deferredSave();
+      const m = createTabMemory(d.save);
+      m.start();
+      m.update(t(['/a.md']));
+      await flush();
+      expect(d.save).toHaveBeenCalledTimes(1);
+      m.update(t(['/b.md']));
+      m.update(t(['/c.md']));
+      await flush();
+      expect(d.save).toHaveBeenCalledTimes(1);
+      d.finish(0, false);
+      await flush();
+      expect(d.save).toHaveBeenCalledTimes(2);
+      expect(d.save.mock.calls[1]).toEqual([t(['/c.md'])]);
+      d.finish(1);
+      await flush();
+      // 失敗した古い中身（/a.md）を後から保存し直して、新しい記録を上書きしない
+      expect(d.save).toHaveBeenCalledTimes(2);
+      expect(d.maxRunning()).toBe(1);
+      await expect(m.settled()).resolves.toBeUndefined();
+    });
+
     it('save が同期の例外を投げても、update・start は例外を出さず、次の update で保存し直す', async () => {
       let broken = true;
       const save = vi.fn(async (_tabs: SavedTabs): Promise<void> => {});

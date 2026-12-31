@@ -81,7 +81,20 @@ describe('main.rs のコマンド（§3.2）', () => {
     expect(open, 'setup の中で Store の open を呼んでいない').toBeGreaterThanOrEqual(0);
     expect(args).toBeGreaterThanOrEqual(0);
     expect(open, 'open が起動の引数を読むより後').toBeLessThan(args);
-    expect(src).toMatch(/app_config_dir\s*\(\s*\)/);
+    // history.txt を組み立てる所（"history.txt" か、それを入れた const の名前を join する所）と同じ関数
+    // （または setup の中）で、その前に app_config_dir() を使う。folder.json の app_config_dir は数えない
+    const names = ['"history\\.txt"'];
+    for (const m of src.matchAll(/\bconst\s+(\w+)\s*:\s*&\s*(?:'static\s+)?str\s*=\s*"history\.txt"\s*;/g)) names.push(`\\b${m[1]}\\b`);
+    const join = new RegExp(`\\.\\s*join\\s*\\(\\s*&?\\s*(?:${names.join('|')})`, 'g');
+    const joins = [...src.matchAll(join)].map((m) => m.index ?? 0);
+    expect(joins.length, 'history.txt を join する所が無い').toBeGreaterThan(0);
+    const withConfigDir = joins.filter((at) => {
+      const before = src.slice(0, at);
+      const last = (re: RegExp): number => [...before.matchAll(re)].pop()?.index ?? 0;
+      const fnStart = Math.max(last(/\bfn\s+\w+/g), last(/\.setup\s*\(/g));
+      return /app_config_dir\s*\(\s*\)/.test(src.slice(fnStart, at));
+    });
+    expect(withConfigDir.length, 'history.txt の場所を app_config_dir() から作っていない').toBeGreaterThan(0);
   });
 
   it('restore_tabs は async で引数を受けない。is_openable_file のものだけ allow_file し、paths・active・missing を返す', () => {
@@ -144,9 +157,18 @@ describe('画面側の部品（§3.3）', () => {
     const file = path.resolve(repo, 'src', 'platform', 'tauri-history.ts');
     expect(existsSync(file), 'src/platform/tauri-history.ts が無い').toBe(true);
     const src = stripTsComments(readFileSync(file, 'utf8'));
-    expect(src).toMatch(/export\s+const\s+tauriHistory\s*:\s*TabHistory\b/);
+    // 型は TabHistory（注釈でも satisfies でもよい）
+    expect(src).toMatch(/export\s+const\s+tauriHistory\s*(?::\s*TabHistory\b|=[\s\S]*?\bsatisfies\s+TabHistory\b)/);
     expect(src).toMatch(/invoke\s*(?:<[^>]*>)?\s*\(\s*['"]restore_tabs['"]\s*\)/);
-    expect(src).toMatch(/invoke\s*(?:<[^>]*>)?\s*\(\s*['"]remember_tabs['"]\s*,\s*\{\s*paths\s*,\s*active\s*\}\s*\)/);
+    // remember_tabs の引数は、キー paths と active を持つオブジェクト（順番・省略記法は問わない）
+    const m = /invoke\s*(?:<[^>]*>)?\s*\(\s*['"]remember_tabs['"]\s*,\s*\{([^}]*)\}\s*\)/.exec(src);
+    expect(m, "invoke('remember_tabs', { … }) が無い").not.toBeNull();
+    const keys = (m?.[1] ?? '')
+      .split(',')
+      .map((s) => s.trim().split(/\s*:/)[0])
+      .filter((s) => s !== '')
+      .sort();
+    expect(keys).toEqual(['active', 'paths']);
   });
 
   it('今ある src/platform/ のファイルには足さない（§2「今あるテストを壊さない」）', () => {

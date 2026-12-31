@@ -155,16 +155,24 @@ const CASES: Record<string, string> = {
         "tab\t/tab\tin.md\r\n",
         "tab\t/a.md\r\n",
         "tab\t/c d.md\r\n",
+        "tab\t/a.md\r\n",
+        "tab\t/c d.md\r\n",
         "file\trel.md\r\n",
         "file\t/f.md\r\n",
+        "file\t/f.md\r\n",
+        "file\t/g.md\r\n",
         "file\t/f.md\r\n",
         "folder\t./d\r\n",
         "folder\t/d\r\n",
         "folder\t/d\r\n",
+        "folder\t/e\r\n",
+        "folder\t/d\r\n",
+        "file\t/g.md\r\n",
     );
+    // 重なりは、隣り合わないものも 1 件にし、先に出た方の位置に残す
     assert_eq!(
         History::parse(text),
-        h(&["/a.md", "/c d.md"], None, &["/f.md"], &["/d"]),
+        h(&["/a.md", "/c d.md"], None, &["/f.md", "/g.md"], &["/d", "/e"]),
     );
   `,
   parse_limits: String.raw`
