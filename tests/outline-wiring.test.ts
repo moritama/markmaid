@@ -510,6 +510,67 @@ describe('狭いウィンドウでは、本文の上に重ねる（§5.2 data-ov
     await until(() => nav().dataset['overlay'] === 'true', '一覧を出すと重ねる');
   });
 
+  it('一覧の幅を引いて変えると決め直す。幅 800: 240 なら重ねず（800 − 240 − 220 = 340）、300 で重ね（280）、250 で重ねない（330）', async () => {
+    setWidth(800);
+    h.restoreFolder = () => Promise.resolve({ id: 1, name: 'フォルダ' });
+    await start([A]);
+    await until(() => !$('#sidebar').hidden, '一覧が出る');
+    button().click();
+    await settle();
+    expect($('#sidebar').style.width).toBe('240px');
+    expect(nav().dataset['overlay']).toBe('false');
+
+    const resizer = $('#sidebar-resizer');
+    const pointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', clientX: number): void => {
+      resizer.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX,
+          clientY: 100,
+          button: 0,
+          buttons: type === 'pointerup' ? 0 : 1,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+        }),
+      );
+    };
+    // 引いている途中（pointermove）で決め直す。離すのを待たない
+    pointer('pointerdown', 240);
+    pointer('pointermove', 300);
+    expect($('#sidebar').style.width).toBe('300px');
+    await until(() => nav().dataset['overlay'] === 'true', '一覧を広げると重ねる');
+    pointer('pointermove', 250);
+    expect($('#sidebar').style.width).toBe('250px');
+    await until(() => nav().dataset['overlay'] === 'false', '一覧を狭めると重ねない');
+    pointer('pointerup', 250);
+    await settle();
+    expect(nav().dataset['overlay']).toBe('false');
+    expect(problems).toEqual([]);
+  });
+
+  it('タブを移ると決め直す。幅 600 で、編集モードのタブ b では重ね、閲覧モードのタブ a では重ねない', async () => {
+    setWidth(600);
+    await start([A, B]);
+    button().click();
+    await settle();
+    // b（閲覧）を見ている
+    expect(nav().dataset['overlay']).toBe('false');
+    $('#toggle-mode').click();
+    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'true', 'b が編集モードになる');
+    await until(() => nav().dataset['overlay'] === 'true', 'b の編集モードで重ねる');
+
+    // モードのボタンを押さずに、タブを移るだけで決め直す
+    tab('a.md').click();
+    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'false', 'a は閲覧モード');
+    await until(() => nav().dataset['overlay'] === 'false', '閲覧モードの a では重ねない');
+    tab('b.md').click();
+    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'true', 'b は編集モードのまま');
+    await until(() => nav().dataset['overlay'] === 'true', '編集モードの b では重ねる');
+    expect(problems).toEqual([]);
+  });
+
   it('幅 600 では、閲覧モードで重ねず（380 ≥ 320）、編集モードで重ねる（380 < 480）。閲覧へ戻すと重ねない', async () => {
     setWidth(600);
     await start([A]);

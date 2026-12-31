@@ -275,10 +275,10 @@ describe('refresh（§5.2「refresh は…行の button は、できるだけ使
     const after = s.rows();
     expect(after.length).toBe(3);
     after.forEach((r, i) => expect(r).toBe(before[i]));
-    expect(after.map((r) => [r.textContent, r.dataset['level']])).toEqual([
-      ['あ', '1'],
-      ['い（直した）', '2'],
-      ['う', '3'],
+    expect(after.map((r) => [r.textContent, r.dataset['level'], r.title])).toEqual([
+      ['あ', '1', 'あ'],
+      ['い（直した）', '2', 'い（直した）'],
+      ['う', '3', 'う'],
     ]);
     expect(document.activeElement).toBe(before[1]);
   });
@@ -297,6 +297,42 @@ describe('refresh（§5.2「refresh は…行の button は、できるだけ使
     o.refresh();
     expect(s.texts()).toEqual(['あ']);
     expect(s.rows()[0]).toBe(first);
+  });
+
+  it('増えたとき・減ったときに、使い回した行の文字・data-level・title は新しい見出しのものになる（前のものが残らない）', () => {
+    const s = stage('<h1 data-y="0">あ</h1><h2 data-y="100">い</h2>');
+    const o = make(s);
+    o.setVisible(true);
+    const [first, second] = s.rows();
+    const view = (): (string | undefined)[][] => s.rows().map((r) => [r.textContent ?? '', r.dataset['level'], r.title]);
+
+    // 増える: 前からある 2 行は、文字も深さも替わる
+    s.preview.innerHTML = '<h3 data-y="0">か</h3><h1 data-y="100">き</h1><h6 data-y="200">く</h6>';
+    o.refresh();
+    expect(s.rows()[0]).toBe(first);
+    expect(s.rows()[1]).toBe(second);
+    expect(view()).toEqual([
+      ['か', '3', 'か'],
+      ['き', '1', 'き'],
+      ['く', '6', 'く'],
+    ]);
+
+    // 減る: 残った行は、文字も深さも替わり、外した行は目次に残らない
+    s.preview.innerHTML = '<h5 data-y="0">さ</h5><h2 data-y="100"><img alt="絵"></h2>';
+    o.refresh();
+    expect(s.rows()[0]).toBe(first);
+    expect(s.rows()[1]).toBe(second);
+    expect(view()).toEqual([
+      ['さ', '5', 'さ'],
+      ['絵', '2', '絵'],
+    ]);
+    expect(s.root.textContent).toBe('さ絵');
+
+    // 文字の無い見出しへ: 前の文字が title に残らない
+    s.preview.innerHTML = '<h4 data-y="0"></h4>';
+    o.refresh();
+    expect(s.rows()[0]).toBe(first);
+    expect(view()).toEqual([['（文字の無い見出し）', '4', '（文字の無い見出し）']]);
   });
 });
 
