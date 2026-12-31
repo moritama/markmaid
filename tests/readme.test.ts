@@ -321,7 +321,7 @@ describe('README: キーの表に §3.5 の 3 行', () => {
 });
 
 describe('README:「できないこと」に H14 のうち利用者に関係するもの', () => {
-  // v0.5.0 の §6 T06 で、「タブの復元」「目次」の 2 項目を外した（できるようになったため。§2「期待値を変えてよい今のテスト」）
+  // この版の §6 T06 で、「タブの復元」「目次」の 2 項目を外した（できるようになったため。§2「期待値を変えてよい今のテスト」）
   it.each([
     ['タブの並べ替え', /並べ替え/],
     ['別のウィンドウへの移動', /別(?:の)?ウィンドウ/],
@@ -545,8 +545,8 @@ describe('README:「できないこと」に、この版の H14 のうち利用�
     expect(cannotPart().some((l) => /カーソル/.test(l) && /強調/.test(l))).toBe(true);
   });
 
-  // v0.5.0 の §6 T06 で「最近使ったファイルが無いことが書いてある」を外した（できるようになったため）。
-  // 代わりに、下の「v0.5.0 の §6 T06」の部分で、書いていないことを確かめる。
+  // この版の §6 T06 で「最近使ったファイルが無いことが書いてある」を外した（できるようになったため）。
+  // 代わりに、下の「この版の §6 T06」の部分で、書いていないことを確かめる。
 
   it('メニューの項目の入れ替えができないことが、同じ行に書いてある', () => {
     expect(cannotPart().some((l) => /メニュー/.test(l) && /入れ替え|並べ替え|変更|カスタマイズ/.test(l))).toBe(true);
@@ -557,9 +557,9 @@ describe('README:「できないこと」に、この版の H14 のうち利用�
   });
 });
 
-// ---------------------------------------------------------------- v0.5.0 の §6 T06（前回のタブの復元・最近使ったもの・目次）
+// ---------------------------------------------------------------- この版の §6 T06（前回のタブの復元・最近使ったもの・目次）
 // 言い回しは決めない。要る語が「同じ 1 行」にあることを見る。できることの説明は「できないこと」の外の、表でない行で探す。
-// 書き方の約束は設計メモ docs/dev/v0.5.0/design/T06.md「実装の方針」。
+// 書き方の約束は設計メモ T06「実装の方針」。
 
 const macShiftO = /(?:Cmd|Command|⌘)\s*[+＋]?\s*(?:Shift|⇧)\s*[+＋]?\s*O(?![A-Za-z])/;
 const ctrlShiftO = /Ctrl\s*[+＋]\s*Shift\s*[+＋]\s*O(?![A-Za-z])/;
@@ -571,25 +571,73 @@ const ctrlShiftO = /Ctrl\s*[+＋]\s*Shift\s*[+＋]\s*O(?![A-Za-z])/;
  * 「「無題」の下書きの復元」のように、細かい機能を挙げる書き方は当たらない。
  */
 const nowSupportedAsItem =
-  /(?:タブ(?:の|を)復元|最近使った(?:ファイル|フォルダ)(?:の一覧)?|目次)(?=\s*(?:[、,，]|(?:は|も)、?\s*(?:ありません|できません|ない|出ません)|に(?:は)?、?\s*対応していません|$))/;
+  /(?:タブ(?:の|を)復元|最近使った(?:ファイル|フォルダ)(?:の一覧)?|目次)(?=\s*(?:[、,，・]|や|など|(?:は|も)、?\s*(?:ありません|できません|ない|出ません)|に(?:は)?、?\s*対応していません|$))/;
+
+/**
+ * README のどこであっても、この版でできるようになった機能（タブの復元・最近使ったファイル／フォルダ・目次）が
+ * 無い・できないと書いている形（テストレビューの指摘 5）。「「無題」のタブの復元はできません」のように、
+ * 「」の」の後ろの（細かい機能を挙げる）書き方は当たらない。
+ */
+const nowSupportedDenied =
+  /(?<!」の)(?:タブ(?:の|を)復元|最近使った(?:ファイル|フォルダ)(?:の一覧)?|目次)(?:は|も|には|に)、?\s*(?:ありません|できません|ない|無い|出ません|使えません|対応していません)/;
+
+/**
+ * タブそのものが戻らないと書いた打ち消しの形（v0.4.0 の「（タブは復元されません）」など。テストレビューの指摘 3・4）。
+ * 「「無題」のタブは戻りません」のように、「」の」の後ろの（戻さないものを挙げる）書き方は当たらない。
+ * 「前回のタブは復元されます」のような肯定の形も当たらない。
+ */
+const tabNotRestored = /(?<!」の)タブは、?\s*(?:復元され|戻り|戻され)ません/;
 
 /**
  * 前回のタブの復元を説明している行（「できないこと」の外の、表でない行）。
  * v0.4.0 の「次に起動したときは前に開いていたフォルダが出ます（タブは復元されません）」の行では通らないように、
- * 「タブは復元され…」「タブは戻り…」の打ち消しの形を含む行は数えない。
+ * tabNotRestored の形を含む行は数えない。
  */
 const restoreLines = (): string[] =>
   proseOutsideCannot().filter(
-    (l) => /タブ/.test(l) && /前回|終了|起動/.test(l) && /戻|復元/.test(l) && !/タブは(?:復元|戻)/.test(l),
+    (l) => /タブ/.test(l) && /前回|終了|起動/.test(l) && /戻|復元/.test(l) && !tabNotRestored.test(l),
   );
 
-describe('道具そのものの確かめ（v0.5.0 の T06。見本の文で）', () => {
+describe('道具そのものの確かめ（この版の T06。見本の文で）', () => {
   it('nowSupportedAsItem: 機能そのものとして挙げた書き方に当たる', () => {
     expect(nowSupportedAsItem.test('自動保存、PDF 出力、目次、検索時の置換には対応していません。')).toBe(true);
     expect(nowSupportedAsItem.test('タブの並べ替え、別ウィンドウへの移動、再起動時のタブの復元はできません。')).toBe(true);
     expect(nowSupportedAsItem.test('最近使ったファイルの一覧はありません。')).toBe(true);
     expect(nowSupportedAsItem.test('最近使ったフォルダはありません。')).toBe(true);
     expect(nowSupportedAsItem.test('目次には対応していません。')).toBe(true);
+    // 並べて挙げる形（テストレビューの指摘 5）
+    expect(nowSupportedAsItem.test('目次・検索時の置換には対応していません。')).toBe(true);
+    expect(nowSupportedAsItem.test('自動保存、目次などには対応していません。')).toBe(true);
+    expect(nowSupportedAsItem.test('目次や検索時の置換には対応していません。')).toBe(true);
+  });
+
+  it('nowSupportedDenied: 機能が無い・できないと書いた形に当たり、細かい機能や「できる」の説明には当たらない', () => {
+    expect(nowSupportedDenied.test('目次には対応していません。')).toBe(true);
+    expect(nowSupportedDenied.test('目次はありません。')).toBe(true);
+    expect(nowSupportedDenied.test('目次はできません。')).toBe(true);
+    expect(nowSupportedDenied.test('タブの復元には対応していません。')).toBe(true);
+    expect(nowSupportedDenied.test('タブの復元はありません。')).toBe(true);
+    expect(nowSupportedDenied.test('最近使ったファイルはありません。')).toBe(true);
+    expect(nowSupportedDenied.test('最近使ったフォルダの一覧はありません。')).toBe(true);
+    expect(nowSupportedDenied.test('「無題」のタブの復元はできません。')).toBe(false);
+    expect(nowSupportedDenied.test('目次の折りたたみ・並べ替えや、文書への目次の書き込みはできません。')).toBe(false);
+    expect(nowSupportedDenied.test('目次は左側の、フォルダの一覧の下の段に出ます。')).toBe(false);
+    expect(nowSupportedDenied.test('一覧と目次の高さの割合は変えられません。')).toBe(false);
+  });
+
+  it('tabNotRestored: タブそのものの打ち消しに当たり、戻さないものを挙げる形や肯定の形には当たらない', () => {
+    expect(tabNotRestored.test('次に起動したときは前に開いていたフォルダが出ます（タブは復元されません）。')).toBe(true);
+    expect(tabNotRestored.test('前回のタブは戻りません。')).toBe(true);
+    expect(tabNotRestored.test('起動すると、前回のタブは復元されます。')).toBe(false);
+    expect(tabNotRestored.test('起動すると前回のタブが戻ります。「無題」のタブは戻りません。')).toBe(false);
+    expect(tabNotRestored.test('「無題」、編集モード、取り消しの履歴は戻りません。')).toBe(false);
+  });
+
+  it('restoreLines の条件: 肯定の文や、「無題」のタブを挙げる文は、復元の説明として数える', () => {
+    const isRestore = (l: string): boolean => /タブ/.test(l) && /前回|終了|起動/.test(l) && /戻|復元/.test(l) && !tabNotRestored.test(l);
+    expect(isRestore('起動すると、前回のタブは復元されます。')).toBe(true);
+    expect(isRestore('起動すると前回のタブが戻ります。「無題」のタブは戻りません。')).toBe(true);
+    expect(isRestore('次に起動したときは前に開いていたフォルダが出ます（タブは復元されません）。')).toBe(false);
   });
 
   it('nowSupportedAsItem: 細かい機能を挙げる書き方（H16）には当たらない', () => {
@@ -629,8 +677,9 @@ describe('README: 前回のタブの復元（§3.4、H8〜H10）', () => {
   });
 
   it('「（タブは復元されません）」などの古い説明が残っていない', () => {
-    expect(readme()).not.toMatch(/復元されません/);
-    expect(readme()).not.toMatch(/タブ(?:の|を)?復元(?:は|が)?(?:でき|し)ません/);
+    // 禁じるのはタブそのものの打ち消しだけ（「読んでいた位置は復元されません」などの H16 の書き方は通す。テストレビューの指摘 4）
+    expect(readme()).not.toMatch(tabNotRestored);
+    expect(readme()).not.toMatch(/(?<!」の)タブ(?:の|を)?復元(?:は|が)?、?(?:でき|し)ません/);
   });
 });
 
@@ -713,6 +762,10 @@ describe('README:「できないこと」を、この版に合わせる（§6 T0
     const part = cannotPart();
     expect(part.length, '「できないこと」が見つからない').toBeGreaterThan(0);
     expect(part.filter((l) => nowSupportedAsItem.test(l))).toEqual([]);
+  });
+
+  it('README のどこにも、タブの復元・最近使ったファイル／フォルダ・目次が無い・できないと書いていない（テストレビューの指摘 5）', () => {
+    expect(lines().filter((l) => nowSupportedDenied.test(l))).toEqual([]);
   });
 
   it.each([
