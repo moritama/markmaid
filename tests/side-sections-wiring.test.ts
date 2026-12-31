@@ -540,6 +540,7 @@ describe('フォルダを開いていなくても、左側と目次が使え、�
   it('フォルダの段の見出しは「フォルダが開かれていません」（title も同じ）。中身は #folder-empty で、一覧は隠れている', async () => {
     await start();
     expect(shown()).toEqual(['side', 'folder-empty']);
+    expect(expanded()).toEqual(['true', 'false']);
     expect(el('folder-header').textContent).toBe('フォルダが開かれていません');
     expect(el('folder-header').title).toBe('フォルダが開かれていません');
     expect(isShown(el('sidebar-resizer'))).toBe(true);
@@ -549,11 +550,14 @@ describe('フォルダを開いていなくても、左側と目次が使え、�
     await start();
     clickFolder();
     expect(shown()).toEqual(['side']);
+    expect(expanded()).toEqual(['false', 'false']);
     clickOutline();
     expect(shown()).toEqual(['side', 'outline']);
+    expect(expanded()).toEqual(['false', 'true']);
     expect(rows()).toEqual(['あ', 'い']);
     clickFolder();
     expect(shown()).toEqual(['side', 'folder-empty', 'side-divider', 'outline']);
+    expect(expanded()).toEqual(['true', 'true']);
   });
 
   it('左側の「フォルダを開く」（#open-folder-side）で選ぶと、一覧が出て、見出しにフォルダの名前が出る', async () => {
@@ -574,6 +578,7 @@ describe('フォルダを開いていなくても、左側と目次が使え、�
     await until(() => h.chooseCalls === 1, 'ダイアログが出る');
     await settle();
     expect(shown()).toEqual(['side', 'folder-empty']);
+    expect(expanded()).toEqual(['true', 'false']);
     expect(el('folder-header').textContent).toBe('フォルダが開かれていません');
   });
 });
@@ -597,6 +602,27 @@ describe('フォルダを開けたら、左側を出してフォルダの段を�
     expect(expanded()[0]).toBe('true');
     expect(saved('sidebar')?.['visible']).toBe(true);
     expect(saved('side')?.['folderOpen']).toBe(true);
+  });
+
+  it.each([
+    ['ツールバーの「フォルダを開く」', (): void => el('open-folder').click()],
+    ['メニューの open-folder', (): void => menu('open-folder')],
+  ])('左側を隠しフォルダの段を畳んでいるとき、%s で選ぶのを取り消すと、左側もフォルダの段も覚えた値も変わらない', async (_name, open) => {
+    hiddenAndFolded();
+    await start();
+    expect(isShown(el('side'))).toBe(false);
+    const before = { side: localStorage.getItem('markmaid.side'), sidebar: localStorage.getItem('markmaid.sidebar') };
+    h.chooseAnswers = [null];
+    open();
+    await until(() => h.chooseCalls === 1, 'ダイアログが出る');
+    await settle();
+    expect(isShown(el('side'))).toBe(false);
+    expect(isShown(el('sidebar-resizer'))).toBe(false);
+    expect(expanded()[0]).toBe('false');
+    expect(isShown(el('folder-empty'))).toBe(false);
+    expect(el('folder-header').textContent).toBe('フォルダが開かれていません');
+    expect(localStorage.getItem('markmaid.side')).toBe(before.side);
+    expect(localStorage.getItem('markmaid.sidebar')).toBe(before.sidebar);
   });
 
   it('最近使ったフォルダで開けたときも、左側が出てフォルダの段が開く', async () => {

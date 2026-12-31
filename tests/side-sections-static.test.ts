@@ -189,19 +189,26 @@ describe('ソースの決まり（H1、§6 T08「注意」）', () => {
     expect(src).not.toMatch(/\b(document|window|localStorage|HTMLElement)\b/);
   });
 
+  // 段の部品の見分け方: 段の id を書いている、core/side-layout を読み込む、見出しの aria-expanded と境目の pointerdown を
+  // 両方扱う、のどれか。main.ts で要素を取って引数で渡す形（createOutline などと同じ）でも見分けられるようにする（テストレビュー）
+  const isSidePart = (src: string): boolean =>
+    /side-divider|folder-header|outline-header/.test(src) ||
+    /from\s+['"](?:\.\.?\/)+core\/side-layout['"]/.test(src) ||
+    (/aria-expanded/.test(src) && /pointerdown/.test(src));
+
   it('左側の段の部品は src/ui/ に置く（src/ui/ の、outline.ts 以外のファイルが段の見出しか境目を扱う）', () => {
     const dir = path.resolve(repo, 'src', 'ui');
     const found = readdirSync(dir)
       .filter((f) => f.endsWith('.ts') && f !== 'outline.ts')
-      .filter((f) => /side-divider|folder-header|outline-header/.test(stripTsComments(readFileSync(path.join(dir, f), 'utf8'))));
+      .filter((f) => isSidePart(stripTsComments(readFileSync(path.join(dir, f), 'utf8'))));
     expect(found.length).toBeGreaterThan(0);
   });
 
   it('src/ui/ の左側の部品と main.ts は、文字列から HTML を作らない（innerHTML・outerHTML・insertAdjacentHTML を使わない）', () => {
+    // 段の部品の見分け方に頼らず、preview.ts（renderMarkdown を通した HTML を入れる、ただ 1 つの道）のほかの src/ui/ をすべて見る
     const dir = path.resolve(repo, 'src', 'ui');
-    for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts'))) {
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts') && x !== 'preview.ts')) {
       const src = stripTsComments(readFileSync(path.join(dir, f), 'utf8'));
-      if (!/side-divider|folder-header|outline-header/.test(src)) continue;
       expect(src, f).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
     }
     expect(stripTsComments(read('src', 'main.ts'))).not.toMatch(/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/);
