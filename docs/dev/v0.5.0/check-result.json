@@ -1,0 +1,337 @@
+{
+  "version": "0.5.0",
+  "commit": "f336198",
+  "options": [],
+  "results": [
+    {
+      "id": "C01",
+      "title": "起点の子孫で、ブランチが正しい",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C01b",
+      "title": "未コミットの変更が無い",
+      "status": "WARN",
+      "detail": "2 件（ほかの項目は途中の変更を見ている可能性があります）:  M docs/dev/v0.5.0/WORKLOG.md, ?? docs/dev/v0.5.0/COMPLETION_REPORT.md"
+    },
+    {
+      "id": "C02",
+      "title": "実装のコミットが tests/・設計メモを、設計のコミットが許可された場所の外を変えていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C03",
+      "title": "変更禁止の場所が変わっていない。キットのファイルがコミットされていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C04",
+      "title": "依存が起点と同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C05",
+      "title": "ユーザー名・ローカルパス・秘密鍵らしい文字列が無い",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C06",
+      "title": "アプリの設定と権限が起点と同じで、フォルダ全体を許可していない（H4・H5）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C07",
+      "title": "Tauri は src/platform/ だけ。CodeMirror・mermaid は import() で読む。HTML を入れる道が 1 つ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C08",
+      "title": "済んだタスクに、設計メモと「外部の事実」「目視確認」の節がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "K01",
+      "title": "リポジトリのキットが、元のキットと同じ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-1",
+      "title": "history.rs: 書いて読み直すと同じ。変わらなければ書かない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-2",
+      "title": "history.rs: 壊れた記録と、書けない場所でも落ちない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-3",
+      "title": "savedTabs は、無題を除いて並びと見ているタブを返す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-4",
+      "title": "start の前は保存せず、始めた後は 1 つずつ、最後のものだけを続けて保存する",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-5",
+      "title": "保存に失敗しても例外を出さず、次の update で同じ中身でも保存し直す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T01-6",
+      "title": "tauriHistory が、決めた名前と引数でコマンドを呼ぶ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-6",
+      "title": "アプリ全体: 前回のタブの右に渡されたファイルを開き、開けなかった数を出し、並びを覚える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-7",
+      "title": "アプリ全体: 記録の読み取りが遅くても、渡されたファイルを先に開き、前の記録を消さない。閉じるときは 1 秒で諦める",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-1",
+      "title": "並びのとおりに戻し、見せるタブを最初に読む。無題は残らない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-2",
+      "title": "開けないものは黙って飛ばし、数を返す。見せるタブが開けなければ右端を見せる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-3",
+      "title": "1 件も戻らなければ、空の無題のまま",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-4",
+      "title": "先に開いたファイルや新規作成があれば、見ているタブを変えず、その左に戻す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T02-5",
+      "title": "復元と、開く操作を、1 つずつ順に行う",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-5",
+      "title": "アプリ全体: 開いた順に 1 つずつ覚え、フォルダのメニューで一覧が替わり、無いものを知らせる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-1",
+      "title": "push_recent: 先頭へ移り、同じファイルは 1 件、10 件まで",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-2",
+      "title": "labels: 名前だけ。同じ名前には親を、それも同じなら場所の全体を添え、& を && にする",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-3",
+      "title": "onOpened は、開いたとき・移ったとき・新しい場所に保存したときだけ呼ぶ",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T03-4",
+      "title": "openFrom は、受け取ったフォルダに替え、null なら今のまま",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-5",
+      "title": "アプリ全体: 初めは隠れ、出し入れできて、タブの切り替えで替わり、出したことを覚える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-1",
+      "title": "覚えた値",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-2",
+      "title": "見出し 1〜6 を文字だけで並べ、図の中は除く。描き直しで行を使い回す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-3",
+      "title": "隠している間は、見出しを調べない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T04-4",
+      "title": "押すと、閉じた details を外側まで開いてから、中身の上端からの位置を渡す",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-1",
+      "title": "一覧と目次が #side の中に上下に並び、境目と本文がその後にある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T07-2",
+      "title": "右端に重ねる作りが残っていない",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-5",
+      "title": "アプリ全体: キーとメニューで 1 回だけ動き、編集で見出しを書き換えると目次も変わる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-1",
+      "title": "currentHeading: y までの最後の見出し。届かなければ見える最初の見出し",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-2",
+      "title": "スクロールで印が動き、押した見出しの印は、利用者が動かすまで残る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-3",
+      "title": "jump: 両方を動かし、跳ね返りでずれない。触れば続くフレームをやめる",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T05-4",
+      "title": "キーと操作の名前",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-4",
+      "title": "アプリ全体: 段の開け閉め・境目・左側の出し入れが、フォルダの有無にかかわらず動き、覚える",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-1",
+      "title": "段の状態の読み取りと、高さの割合の収め方",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-2",
+      "title": "ボタンが無くなり、段の見出し・境目・フォルダを開く、がそろっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T08-3",
+      "title": "README が、段の開け閉め・高さ・左側全体の出し入れの説明になっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S01",
+      "title": "記録のコマンドがあり、画面から受け取ったパスを許可していない（H6）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S03",
+      "title": "最近使ったもののメニューがあり、画面のパスを許可していない（H6・H11）",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "S05",
+      "title": "メニューの項目がそろい、Windows ではキーを登録せず、終了が未保存の確かめを通る",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X01",
+      "title": "npm test",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X02",
+      "title": "npm run build",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "X03",
+      "title": "cargo check --locked",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-1",
+      "title": "版が 0.5.0 でそろっている",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-2",
+      "title": "npm run build の最後に、軽さの検査を実行する",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-4",
+      "title": "今のビルドで、起動時の JS に CodeMirror と mermaid が無く、300 KB 以下",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "T06-6",
+      "title": "README に要る項目がある",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "id": "C09",
+      "title": "完了報告書があり、書き残しが無く、テストの件数が集めた値と同じ",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}
