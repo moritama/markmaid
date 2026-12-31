@@ -58,3 +58,13 @@
   - 引数のファイルが前回のタブにもある場合を、前回 `[a, b, c]`・引数 `[b]`（真ん中）にし、偽の `restoreTabs` が 30 ms かけて答える形にした。
   - 見せるタブが開けない場合も、読む順番（開けたファイルは `[b, a]`）を確かめる。無いファイルを `read` で試すかは実装に任せた。
   - 参照実装で 49 件が通り、「待たない」形に壊すと落ちることを確かめた。実装の前は 49 件がすべて落ちる。型検査の誤りは、まだ無い `Tabs.restore` についてのものだけ。
+
+## T02 実装  (2026-12-31 13:05)
+- 変更ファイル: src/core/tabs.ts, src/main.ts
+- 判断したこと:
+  - `Tabs.restore`: `makeTab` に復元中のみ `prompts.notify` を抑止するフラグ `quiet` を渡し、`openPath` 実行の `finally` で解除することで、復元後のタブは通常どおり通知を行うようにした。
+  - `Tabs.restore` での無題タブ置き換え判定は、開けた最初のタブを配列に入れる時点で行い、閲覧モードかつパス未設定・空文字の単一タブのときだけ置き換え、編集モードの無題や既存タブは右に残すようにした。
+  - `src/main.ts`: `tabMemory` を最初の `sync()` より前に生成し、`startup()` 内の `finally` で `tabMemory.start()` を呼ぶことで、復元完了前や失敗時に前回の記録を上書きしないようにした。`onOpenFiles` は復元完了または `setTimeout` 1500 ms の早いほうまで待機してから開始し、開けなかった合計件数（1 以上の場合のみ）は復元と起動時ファイルオープンの両方が終わった後に `.status` に表示する形にした。
+  - `guardClose` は `tabs.confirmCloseAll()` が `true` の場合に `tabMemory.settled()` と 1000 ms タイマーの早いほうを待ち、待機の失敗時も `true` を返すようにした。
+  - 2 回目の調整: `Promise.race` による待ち合わせで先に完了した側に合わせて `clearTimeout` する `raceTimeout` へ変更し、未解除の 1500 ms / 1000 ms タイマーが残らないようにした（前回の失敗は `tests/new-save-as-wiring.test.ts` 終了時の `jsdom` teardown 後に `@codemirror/autocomplete` の遅延タイマーが発火した Unhandled Rejection によるもので、テスト自体は全 83 ファイル 1928 件通過していた）。
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）

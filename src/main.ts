@@ -4,6 +4,7 @@ import { createFolderTree } from './core/folder-tree';
 import { windowTitle } from './core/session';
 import { fileKeyFor, isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
+import { createTabMemory, savedTabs } from './core/tab-memory';
 import { createTabs } from './core/tabs';
 import { toggleTask } from './core/tasks';
 import { appVersion } from './platform/tauri-app-info';
@@ -12,6 +13,7 @@ import { tauriExternalChanges } from './platform/tauri-external-changes';
 import { tauriFileAccess } from './platform/tauri-file-access';
 import { tauriFileKey } from './platform/tauri-file-key';
 import { tauriFolders } from './platform/tauri-folders';
+import { tauriHistory } from './platform/tauri-history';
 import { createTauriImageLoader } from './platform/tauri-images';
 import { onOpenFiles } from './platform/tauri-launch';
 import { tauriLinkOpener } from './platform/tauri-link-opener';
@@ -41,6 +43,23 @@ const versionLabel = document.querySelector<HTMLElement>('#version')!;
 // CodeMirror の keymap と同じ決め方で Mod が Cmd か Ctrl かを判定する
 const isMac = /Mac/.test(navigator.platform);
 const appWindow = createTauriWindow();
+/** 前回のタブの記録。start() までは保存しない（復元の前の「無題」だけの状態で前回の記録を消さないため）。 */
+const tabMemory = createTabMemory((t) => tauriHistory.rememberTabs(t.paths, t.active));
+/**
+ * 指定の Promise が完了するか、指定ミリ秒が経過するまで待機する。
+ * 先に Promise が終わった場合は不要になったタイマーを解除する。
+ */
+async function raceTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([promise, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 const findBar = createFindBar(findBarEl, createFinder(root));
 attachLinkHandler(root, tauriLinkOpener);
@@ -207,6 +226,7 @@ function sync(): void {
   const list = tabs.list();
   const id = tabs.activeId();
   const state = tabs.state();
+  tabMemory.update(savedTabs(list, id));
 
   tabBar.render(list, id);
   if (sidebarKey(state.path, dirtyPaths()) !== lastSidebarKey) {
@@ -444,9 +464,16 @@ window.addEventListener('resize', () => {
 });
 
 appWindow.onDrop((paths) => void tabs.openPaths(paths)).catch(() => {});
-appWindow.guardClose(() => tabs.confirmCloseAll()).catch(() => {
-  status.textContent = '閉じる前の確かめを準備できませんでした。保存してから閉じてください。';
-});
+appWindow
+  .guardClose(async () => {
+    const ok = await tabs.confirmCloseAll();
+    // 覚えている途中の保存を最長 1 秒待ち、待つのに失敗しても閉じる
+    if (ok) await raceTimeout(tabMemory.settled(), 1000).catch(() => {});
+    return ok;
+  })
+  .catch(() => {
+    status.textContent = '閉じる前の確かめを準備できませんでした。保存してから閉じてください。';
+  });
 void onCloseTab(() => void tabs.close(tabs.activeId())).catch(() => {});
 void onMenuCommand((command) => {
   if (gate(command, 'menu')) runCommand(command);
@@ -468,5 +495,36 @@ sync();
 appVersion().then((v) => {
   versionLabel.textContent = `v${v}`;
 }).catch(() => {});
-void onOpenFiles((paths) => void tabs.openPaths(paths)).catch(() => {});
+
+/** 起動の引数などで渡されたファイルを開く処理（最後のもの）。 */
+let launchedOpen: Promise<void> = Promise.resolve();
+
+/** 前回のタブを戻し、渡されたファイルを開き、開けなかった数を出す。 */
+async function startup(): Promise<void> {
+  let failed = 0;
+  const restoring = (async () => {
+    try {
+      const restored = await tauriHistory.restoreTabs();
+      failed = restored.missing + (await tabs.restore(restored.paths, restored.active));
+    } catch {
+      // 記録を読めなくても、空の「無題」のまま使える（知らせない）
+    } finally {
+      tabMemory.start();
+    }
+  })();
+  // つながらないネットワークの場所があっても、ダブルクリックしたファイルを待たせない
+  await raceTimeout(restoring, 1500);
+  try {
+    await onOpenFiles((paths) => {
+      launchedOpen = tabs.openPaths(paths);
+    });
+  } catch {
+    // 受け取れなくても続ける
+  }
+  await restoring;
+  await launchedOpen.catch(() => {});
+  // 渡されたファイルへの切り替えで .status は消えるので、その後に出す
+  if (failed > 0) status.textContent = `前回のファイルのうち ${failed} 件を開けませんでした。`;
+}
+void startup();
 void tree.restore().catch(() => false);

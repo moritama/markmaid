@@ -47,6 +47,8 @@ export interface Tabs {
   saveAs(): Promise<boolean>;
   confirmCloseAll(): Promise<boolean>;
   checkExternalChange(): Promise<void>;
+  /** 前回のタブを復元し、開けなかった件数を返す。 */
+  restore(paths: string[], active: string | null): Promise<number>;
 }
 
 interface Tab {
@@ -151,7 +153,7 @@ export function createTabs(deps: TabsDeps): Tabs {
     return undefined;
   };
 
-  const makeTab = (): Tab => {
+  const makeTab = (quiet?: { on: boolean }): Tab => {
     const id = nextId++;
     const files: FileAccess = {
       pickOpenPath: () => deps.files.pickOpenPath(),
@@ -178,9 +180,21 @@ export function createTabs(deps: TabsDeps): Tabs {
       write: (path: string, bytes: Uint8Array) => deps.files.write(path, bytes),
     };
 
+    const prompts: Prompts =
+      quiet === undefined
+        ? deps.prompts
+        : {
+            confirmUnsaved: (name) => deps.prompts.confirmUnsaved(name),
+            notify: async (message) => {
+              // 復元で開く間だけ知らせを出さず、戻した後は通常のタブと同じく知らせる
+              if (quiet.on) return;
+              await deps.prompts.notify(message);
+            },
+          };
+
     const sessionDeps: SessionDeps = {
       files,
-      prompts: deps.prompts,
+      prompts,
       onChange: () => {
         // タブ配列へ組み込む前のセッション初期化中は通知しない
         if (tabs.some((t) => t.id === id)) {
@@ -403,6 +417,65 @@ export function createTabs(deps: TabsDeps): Tabs {
     checkExternalChange(): Promise<void> {
       const target = activeTab();
       return serial(() => target.session.checkExternalChange());
+    },
+
+    restore(paths: string[], active: string | null): Promise<number> {
+      return serial(async () => {
+        const first = active === null ? -1 : paths.indexOf(active);
+        const order: number[] = first >= 0 ? [first] : [];
+        for (let i = paths.length - 1; i >= 0; i--) {
+          if (i !== first) order.push(i);
+        }
+
+        // すでにタブ列に入れた復元タブの paths 内での位置
+        const placed: number[] = [];
+        let failed = 0;
+
+        for (const i of order) {
+          const path = paths[i]!;
+          if (!isOpenablePath(path)) {
+            failed++;
+            continue;
+          }
+          if ((await findOpen(path)) !== undefined) continue;
+
+          const quiet = { on: true };
+          const tab = makeTab(quiet);
+          try {
+            await tab.session.openPath(path);
+          } finally {
+            quiet.on = false;
+          }
+          if (tab.session.state().path !== path) {
+            failed++;
+            continue;
+          }
+
+          // 入れる時点で閲覧モードの手つかずの無題だけが表示されていれば置き換える
+          const only = tabs.length === 1 ? tabs[0] : undefined;
+          const s = only?.session.state();
+          const replace =
+            placed.length === 0 &&
+            only !== undefined &&
+            s !== undefined &&
+            only.id === currentId &&
+            s.path === null &&
+            s.text === '' &&
+            s.mode === 'view';
+
+          if (replace) {
+            tabs = [tab];
+            currentId = tab.id;
+          } else {
+            const insertAt = placed.filter((p) => p < i).length;
+            tabs.splice(insertAt, 0, tab);
+          }
+          placed.push(i);
+          deps.onChange();
+        }
+
+        return failed;
+      });
     },
   };
 }
