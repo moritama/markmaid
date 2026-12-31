@@ -132,8 +132,39 @@ describe('style.css: 二段の並び（§5.5、§6 T07）', () => {
 });
 
 describe('style.css: 段の間の線は、両方出ているときだけ（§5.5「両方出ているときだけ、段の間に線」）', () => {
-  /** 段の間の線になりうる宣言（上・下の枠で var(--line) を使う） */
-  const LINE = /(?:^|[;\s])border(?:-(?:top|bottom|block(?:-start|-end)?))?(?:-color)?\s*:[^;]*var\(--line\)/;
+  /** 規則の中身を、宣言（名前と値）の並びにする。!important は除く */
+  const declarations = (body: string): { prop: string; value: string }[] =>
+    body
+      .split(';')
+      .map((d) => {
+        const i = d.indexOf(':');
+        return i < 0 ? null : { prop: d.slice(0, i).trim().toLowerCase(), value: d.slice(i + 1).replace(/!important/i, '').trim() };
+      })
+      .filter((d): d is { prop: string; value: string } => d !== null && d.prop !== '');
+  /** prop が、その辺（上・下）の枠に効く宣言か（border・border-top・border-block・border-block-start と、その -width・-style・-color） */
+  const touches = (prop: string, edge: 'top' | 'bottom'): boolean => {
+    const logical = edge === 'top' ? 'start' : 'end';
+    return new RegExp(`^border(-(${edge}|block|block-${logical}))?(-(width|style|color))?$`).test(prop);
+  };
+  /**
+   * el に合う規則を書いた順に見て、その辺に var(--line) の線が最後に残るか（後に書いた宣言が前を打ち消す）。
+   * - var(--line) を含む宣言 → 線あり
+   * - 省略形（-width・-style・-color の付かないもの）で var(--line) を含まない → 線なし（border-top: none など）
+   * - -width・-style・-color で none・hidden・0・transparent → 線なし
+   * 詳細度は見ず、書いた順だけで近似する（打ち消す規則は、属性・状態の条件が付いて詳細度も高いのがふつう）
+   */
+  const lineIn = (bodies: string[], edge: 'top' | 'bottom'): boolean => {
+    let on = false;
+    for (const body of bodies) {
+      for (const { prop, value } of declarations(body)) {
+        if (!touches(prop, edge)) continue;
+        if (/var\(--line\)/.test(value)) on = true;
+        else if (!/-(width|style|color)$/.test(prop)) on = false;
+        else if (/^(none|hidden|0(px)?|transparent)$/.test(value)) on = false;
+      }
+    }
+    return on;
+  };
   const setup = (sidebarShown: boolean, outlineShown: boolean): { sidebar: Element; outline: Element } => {
     const doc = parse();
     document.body.replaceChildren(...[...doc.body.children].filter((e) => e.tagName !== 'SCRIPT').map((e) => document.importNode(e, true)));
@@ -143,7 +174,25 @@ describe('style.css: 段の間の線は、両方出ているときだけ（§5.5
     outline.toggleAttribute('hidden', !outlineShown);
     return { sidebar, outline };
   };
-  const hasLine = (el: Element): boolean => rulesMatching(el).some((b) => LINE.test(b));
+  const hasLine = (el: Element): boolean => {
+    const bodies = rulesMatching(el);
+    return lineIn(bodies, 'top') || lineIn(bodies, 'bottom');
+  };
+
+  // 判定の道具そのものの確かめ（テストレビューの指摘: 基本の規則に線を書き、後の規則で打ち消す書き方を落とさない）
+  it('（道具）後に書いた規則で打ち消した線は、無いとみなす。打ち消さなければ、あるとみなす', () => {
+    document.body.innerHTML = '<div class="side"><nav class="sidebar" hidden></nav><nav class="outline"></nav></div>';
+    const el = document.querySelector('.outline')!;
+    const bodiesOf = (cssText: string): string[] =>
+      [...cssText.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(',').some((sel) => el.matches(sel.trim()))).map((m) => m[2]!);
+    const cancelled = '.outline { border-top: 1px solid var(--line); } .sidebar[hidden] + .outline { border-top: none; }';
+    expect(lineIn(bodiesOf(cancelled), 'top')).toBe(false);
+    const kept = '.outline { border-top: 1px solid var(--line); } .sidebar:not([hidden]) + .outline { border-top-width: 1px; }';
+    expect(lineIn(bodiesOf(kept), 'top')).toBe(true);
+    const otherSide = '.outline { border-bottom: 1px solid var(--line); }';
+    expect(lineIn(bodiesOf(otherSide), 'top')).toBe(false);
+    expect(lineIn(bodiesOf(otherSide), 'bottom')).toBe(true);
+  });
 
   it('両方出ているときは、一覧か目次のどちらかに、var(--line) の上・下の線がある', () => {
     const { sidebar, outline } = setup(true, true);

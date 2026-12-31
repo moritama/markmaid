@@ -276,6 +276,24 @@ describe('一覧と目次を両方出すと、左側に上下の二段で並ぶ�
     expect(sidebar().parentElement).toBe(side());
     expect(outline().parentElement).toBe(side());
     expect(widths()).toEqual(['300px', '300px']);
+    // 「目次」の文字は CSS の ::before。#outline の中は T04 の行（button.outline-row）だけで、ほかの要素を足さない
+    expect([...outline().children].map((e) => `${e.tagName}.${e.className}`)).toEqual(['BUTTON.outline-row', 'BUTTON.outline-row']);
+    expect(outline().textContent).not.toContain('目次');
+    expect(problems).toEqual([]);
+  });
+
+  it('両方出ているときにウィンドウの幅を変えると、一覧と目次の幅が一緒に収め直される（覚えた幅 400: 600 → 340、420 → 160、1200 → 400）', async () => {
+    localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
+    localStorage.setItem('markmaid.outline', '{"visible":true}');
+    await startWithFolder();
+    expect(shown()).toEqual([true, true, true]);
+    expect(widths()).toEqual(['400px', '400px']);
+    resize(600);
+    await until(() => widths().join() === '340px,340px', 'ウィンドウ 600 で両方 340px');
+    resize(420);
+    await until(() => widths().join() === '160px,160px', 'ウィンドウ 420 で両方 160px');
+    resize(1200);
+    await until(() => widths().join() === '400px,400px', 'ウィンドウ 1200 で両方 400px に戻る');
     expect(problems).toEqual([]);
   });
 
@@ -548,6 +566,8 @@ describe('狭いウィンドウ（420 px）でも、目次が本文に重なら�
     resize(1200);
     await settle();
     check();
+    // 両方出ているので、ウィンドウを広げると両方とも覚えた幅（既定 240）に戻る
+    await until(() => widths().join() === '240px,240px', 'ウィンドウ 1200 で両方 240px');
     expect(problems).toEqual([]);
   });
 });

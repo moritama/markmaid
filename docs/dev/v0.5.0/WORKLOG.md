@@ -145,3 +145,4 @@
   - `tests/new-save-as-wiring.test.ts`: `afterAll` で本物の `setTimeout` で 200 ms 待つようにした。期待値は変えない（§6 T07「一緒に直すテスト」）。
 - 外部の事実: フレックスの子の自動の最小の大きさと `min-height: 0`（<https://drafts.csswg.org/css-flexbox-1/#min-size-auto>、2026-12-31）。`flex: <数>` は `<数> 1 0` で、空きを係数の割合で分ける（<https://drafts.csswg.org/css-flexbox-1/#flex-common>、2026-12-31）。`[hidden]` の `display: none` はブラウザの既定の規則で、作者の `display` で上書きされる（<https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements>、2026-12-31）。`A + B` と `:not([hidden])`（<https://www.w3.org/TR/selectors-4/>、2026-12-31）。
 - 未解決: なし。
+- テストレビューへの対応: 採用 3 件・却下 0 件。フォルダありで両方出ているときの `resize` で一覧と目次の両方の幅が収め直されること、main.ts を動かした後も `#outline` の子が `button.outline-row` だけであること（`tests/side-wiring.test.ts`）を足した。段の間の線の判定を「合う規則を書いた順に見て、最後に残る宣言で決める」に替え（`tests/side-static.test.ts`。§5.5 は線の消し方を決めていないため、後の規則で打ち消す書き方も通す）、判定の道具を確かめるケースを足した。実装の前は side-static 18 件中 12 件、side-wiring 19 件中 18 件が落ちる。`npx tsc --noEmit` の誤りは 0。設計メモの「テストレビューへの対応」に詳しく書いた。
