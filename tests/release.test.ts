@@ -25,6 +25,8 @@ const BASE_VERSION = [0, 1, 0];
 const PREVIOUS_VERSION = [0, 2, 0];
 /** 前の作業の後に出した版（今回の作業の起点 a0a5475 の package.json の版）。これより新しくなっていること（§6 T06） */
 const PREVIOUS_RELEASE_V030 = [0, 3, 0];
+/** v0.5.0 の作業の起点（main の 8ee82b0）の package.json の版。これより新しくなっていること（v0.5.0 の §6 T06） */
+const PREVIOUS_RELEASE_V040 = [0, 4, 0];
 
 const parseVersion = (v: string): number[] => {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
@@ -55,6 +57,12 @@ describe('版（§6 T07「版を上げる」）', () => {
     // 今回の版の文字列は書かない（§K3）。前の版より新しいことだけを見る。5 か所がそろっていることは、下のテストが見る
     expect(read('docs', 'dev', 'v0.3.0', 'COMPLETION_REPORT.md').length).toBeGreaterThan(0);
     expect(newer(parseVersion(pkg().version), PREVIOUS_RELEASE_V030), pkg().version).toBe(true);
+  });
+
+  it('package.json の版は、v0.4.0（docs/dev/v0.4.0 に記録がある、前に出した版）より新しい（v0.5.0 の §6 T06）', () => {
+    // 今回の版の文字列は書かない（§K3）。5 か所がそろっていることは、下のテストが見る
+    expect(read('docs', 'dev', 'v0.4.0', 'COMPLETION_REPORT.md').length).toBeGreaterThan(0);
+    expect(newer(parseVersion(pkg().version), PREVIOUS_RELEASE_V040), pkg().version).toBe(true);
   });
 
   it('newer の確かめ: 同じ版・古い版は新しくない', () => {

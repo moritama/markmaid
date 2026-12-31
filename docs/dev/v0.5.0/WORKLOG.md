@@ -182,3 +182,17 @@
   - `src/ui/scroll-sync.ts`・`src/ui/workspace.ts`: `ScrollSync.jump(top, line)` を追加し、`put` による跳ね返り記録と `align('preview')` 同等の 3 フレーム再調整（利用者操作や別の移動・`setEnabled` で中断）を行う。`scrollPreviewTo` は連動中のみ `sync.jump(top, lineAtTop(previewMap(), top))` を呼び、閲覧モードや非連動時は既存の `scrollTop` 設定のみにとどめた。
   - `src/core/commands.ts`・`src/core/shortcuts.ts`・`src/main.ts`・`src-tauri/src/main.rs`・`src/ui/style.css`: `COMMANDS` に `'toggle-outline'` を追加し、`isOutlineKey` と `keydown`（capture、フォルダ有無・モード問わず `preventDefault` + `gate`）で処理。メニューは Windows で `None::<&str>`・`\tCtrl+Shift+O`、macOS で `Some("CmdOrCtrl+Shift+O")` とし、`FolderMenuItem` には登録しない。印の CSS は `.folder-row[aria-current='true']` と同一の変数（`var(--bg)`、`var(--link)`）にした。
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）
+
+## T06 設計  (2026-12-31 18:40)
+- 変更ファイル: docs/dev/v0.5.0/design/T06.md（新規）, tests/readme.test.ts, tests/release.test.ts
+- 判断したこと:
+  - README は v0.3.0・v0.4.0 と同じく「要る語が同じ 1 行にある」ことを見る。できることの説明は「できないこと」の外の、表でない行で探す。前回のタブの復元の説明は、今の「（タブは復元されません）」の行で通らないように、「タブは復元…」「タブは戻…」の打ち消しを含む行を数えない。
+  - 「戻さないもの」は H8 の「無題」・編集モード・取り消しの履歴と読み、復元の説明と同じ行で見る。読んでいた位置の復元は H16 として「できないこと」の側で見る。
+  - 「できないこと」から外すものは、新しい道具 `nowSupportedAsItem`（`目次、`・`タブの復元はできません`・`最近使ったファイルの一覧はありません` などに当たり、`目次の折りたたみ` のような H16 の細かい機能には当たらない）で確かめ、見本の文で道具そのものも確かめた。H16 の 8 項目（閉じたタブを開き直すキー、`#見出し` へのリンク、「無題」の下書きの復元、読んでいた位置の復元、目次の折りたたみ・並べ替え・書き込み、高さの割合）は、どれも利用者に関係するとした。
+  - 版は `package.json` の版が v0.4.0 より新しいことだけを足した（§K3。5 か所がそろうことは今のテスト）。軽さは今の `tests/check-bundle.test.ts`（本物の `dist/` を検査）で足り、新しいテストは足さない。
+  - 試作の README（`.agy-out/proto-T06/README.md`。コミットしない）を読む形で `tests/readme.test.ts` の 106 件が通ることを確かめた。実装の前は、`tests/readme.test.ts` の 26 件と `tests/release.test.ts` の 1 件が「まだ書いていない・版が上がっていない」ために落ちる。`npx tsc --noEmit` は誤り無し。
+- 期待値を変えた既存テスト（全件。§2「期待値を変えてよい今のテスト」の範囲）:
+  - `tests/readme.test.ts`「できないこと」に H14 のうち利用者に関係するもの: `it.each` から `['タブの復元', /復元/]` と `['目次', /目次/]` を消した（この版でできるようになったため）。
+  - `tests/readme.test.ts`「できないこと」に、この版の H14 のうち…: 「最近使ったファイルが無いことが書いてある」を消した（同上）。
+- 外部の事実: なし。
+- 未解決: なし。
