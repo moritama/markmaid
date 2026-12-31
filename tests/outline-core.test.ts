@@ -1,15 +1,19 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { OUTLINE_WIDTH, outlineOverlays, parseOutlinePrefs } from '../src/core/outline';
+import * as outlineCore from '../src/core/outline';
+import { parseOutlinePrefs } from '../src/core/outline';
 
-// 指示書 §5.1（T04 の分: OUTLINE_WIDTH・parseOutlinePrefs・outlineOverlays）と H1・H13 を確かめる。
-// currentHeading は T05 なので、ここでは確かめない。
-// 境目の値の計算は、設計メモ T04「仕様の解釈」の式（windowWidth − sidebarWidth − 220 と 480・320 を比べる）。
+// 指示書 §5.1 の parseOutlinePrefs と H1 を確かめる。currentHeading は T05 なので、ここでは確かめない。
+// T04 で作った OUTLINE_WIDTH と outlineOverlays（右端に重ねる判定）は、T07 で目次を左側へ移したので消す（§5.1、§5.5）。
+// それらを確かめていたケースは消し、「残っていない」ことを確かめるケースに替えた（設計メモ T07「期待値を変えた既存テスト」）。
 
-describe('OUTLINE_WIDTH（§5.1、H13）', () => {
-  it('目次の幅は 220', () => {
-    expect(OUTLINE_WIDTH).toBe(220);
+describe('T04 の右端の作りは残っていない（§5.1「T07 で消す」、§5.5）', () => {
+  it('OUTLINE_WIDTH と outlineOverlays を export しない。parseOutlinePrefs は残る', () => {
+    const names = Object.keys(outlineCore);
+    expect(names).not.toContain('OUTLINE_WIDTH');
+    expect(names).not.toContain('outlineOverlays');
+    expect(names).toContain('parseOutlinePrefs');
   });
 });
 
@@ -44,54 +48,10 @@ describe('parseOutlinePrefs（§5.1）', () => {
   });
 });
 
-describe('outlineOverlays（§5.1、H13）', () => {
-  // 閲覧モード: 残り = windowWidth − sidebarWidth − 220。残り < 320 なら重ねる
-  it('閲覧モード・一覧なし: 540 − 0 − 220 = 320 は重ねない。539 は 319 なので重ねる', () => {
-    expect(outlineOverlays(540, 0, false)).toBe(false);
-    expect(outlineOverlays(539, 0, false)).toBe(true);
-  });
-
-  it('閲覧モード・一覧 240: 780 − 240 − 220 = 320 は重ねない。779 は重ねる', () => {
-    expect(outlineOverlays(780, 240, false)).toBe(false);
-    expect(outlineOverlays(779, 240, false)).toBe(true);
-  });
-
-  // 編集モード: 残り < 480 なら重ねる
-  it('編集モード・一覧なし: 700 − 0 − 220 = 480 は重ねない。699 は 479 なので重ねる', () => {
-    expect(outlineOverlays(700, 0, true)).toBe(false);
-    expect(outlineOverlays(699, 0, true)).toBe(true);
-  });
-
-  it('編集モード・一覧 160: 860 − 160 − 220 = 480 は重ねない。859 は重ねる', () => {
-    expect(outlineOverlays(860, 160, true)).toBe(false);
-    expect(outlineOverlays(859, 160, true)).toBe(true);
-  });
-
-  it('同じ幅でも、閲覧では重ねず、編集では重ねる（600 − 0 − 220 = 380）', () => {
-    expect(outlineOverlays(600, 0, false)).toBe(false);
-    expect(outlineOverlays(600, 0, true)).toBe(true);
-  });
-
-  it('同じ幅でも、一覧を出すと重ねる（1000 − 0 − 220 = 780、1000 − 480 − 220 = 300）', () => {
-    expect(outlineOverlays(1000, 0, false)).toBe(false);
-    expect(outlineOverlays(1000, 480, false)).toBe(true);
-  });
-
-  it('広いウィンドウでは、どちらのモードでも重ねない', () => {
-    expect(outlineOverlays(1920, 480, false)).toBe(false);
-    expect(outlineOverlays(1920, 480, true)).toBe(false);
-  });
-
-  it('残りが 0 以下になる狭さでも重ねる（例外を出さない）', () => {
-    expect(outlineOverlays(420, 0, false)).toBe(true);
-    expect(outlineOverlays(200, 240, true)).toBe(true);
-  });
-});
-
 describe('src/core/outline.ts は画面にも Tauri にも頼らない（H1）', () => {
   it('Tauri・src/ui・src/platform を import しない', () => {
     const src = readFileSync(path.resolve(process.cwd(), 'src/core/outline.ts'), 'utf8');
-    expect(src).not.toMatch(/from\s+['"]@tauri-apps\//);
     expect(src).not.toMatch(/from\s+['"]\.\.\/(ui|platform)\//);
+    expect(src).not.toMatch(/from\s+['"]@tauri-apps\//);
   });
 });

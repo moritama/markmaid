@@ -1,8 +1,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { EditorView } from 'codemirror';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FolderEntry, FolderInfo, FolderListing } from '../src/ports/folders';
+
+// 文字を入れた 100 ms 後に CodeMirror が補完を調べる。その前に画面の環境が片付くと、
+// 「this.win.requestAnimationFrame is not a function」の処理されない誤りになることがある（設計メモ T07）。
+// ファイルの最後に、本物の時計で 200 ms 待ってから終える。期待値は変えない。
+const realSetTimeoutForEnd = globalThis.setTimeout;
+afterAll(async () => {
+  await new Promise<void>((resolve) => realSetTimeoutForEnd(resolve, 200));
+});
 
 // 指示書 §5.1 の main.ts の節と、§6 T04 の受け入れ条件を、index.html と main.ts を本物のまま動かして確かめる。
 // Tauri に頼る src/platform/ の部品だけを、src/ports/ と同じ形の偽物に差し替える（tests/tabs-wiring.test.ts と同じやり方）。

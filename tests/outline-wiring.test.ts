@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 // - localStorage が使えなくても、出し入れはできる
 // - タブを移ると、そのタブの目次に替わる。見出しが無ければ「見出しがありません」
 // - 見出しを押すと、その見出しが表示画面（.preview-pane）の上端に来る。末尾に近い見出しは、動ける所まで
-// - 重ねるかどうか（data-overlay）を、ウィンドウの幅・一覧の出し入れ・モードが変わるたびに決め直す
+// - （T04 にあった「重ねるかどうか（data-overlay）」は T07 で消した。左側の二段は tests/side-wiring.test.ts）
 // Tauri に頼る src/platform/ の部品は、src/ports/ と同じ形の偽物に差し替える（tests/recent-wiring.test.ts と同じやり方）。
 // エディタ（CodeMirror）は、モードの切り替えだけを確かめるための小さな偽物に差し替える。
 // jsdom には大きさが無いので、.preview-pane の scrollTop と、見出しの getBoundingClientRect を偽物にする。
@@ -461,128 +461,6 @@ describe('見出しを押すと、その見出しが表示画面の上端に来�
   });
 });
 
-// ================================================================ 重ねる
-describe('狭いウィンドウでは、本文の上に重ねる（§5.2 data-overlay、§5.1 outlineOverlays、§6 T04 うまくいかない場合）', () => {
-  it('広いと data-overlay="false"、狭くすると "true"、広げると "false" に戻る（resize のたびに決め直す）', async () => {
-    setWidth(1200);
-    await start([A]);
-    button().click();
-    await settle();
-    expect(nav().dataset['overlay']).toBe('false');
-    setWidth(500);
-    window.dispatchEvent(new Event('resize'));
-    await until(() => nav().dataset['overlay'] === 'true', '狭くすると重ねる');
-    setWidth(1200);
-    window.dispatchEvent(new Event('resize'));
-    await until(() => nav().dataset['overlay'] === 'false', '広げると重ねない');
-  });
-
-  it('隠している間にウィンドウを狭くしてから出しても、出したときに "true"', async () => {
-    await start([A]);
-    setWidth(500);
-    window.dispatchEvent(new Event('resize'));
-    await settle();
-    button().click();
-    await settle();
-    expect(nav().dataset['overlay']).toBe('true');
-  });
-
-  it('狭いウィンドウ（500）で、出した状態で起動すると、初めから "true"', async () => {
-    setWidth(500);
-    localStorage.setItem('markmaid.outline', '{"visible":true}');
-    await start([A]);
-    expect(nav().hidden).toBe(false);
-    expect(nav().dataset['overlay']).toBe('true');
-  });
-
-  it('幅 700 で一覧（240）を出していると重ね（700 − 240 − 220 = 240）、一覧を隠すと重ねない（700 − 0 − 220 = 480）', async () => {
-    setWidth(700);
-    h.restoreFolder = () => Promise.resolve({ id: 1, name: 'フォルダ' });
-    await start([A]);
-    await until(() => !$('#sidebar').hidden, '一覧が出る');
-    button().click();
-    await settle();
-    expect(nav().dataset['overlay']).toBe('true');
-    $('#toggle-sidebar').click();
-    await until(() => $('#sidebar').hidden === true, '一覧が隠れる');
-    await until(() => nav().dataset['overlay'] === 'false', '一覧を隠すと重ねない');
-    $('#toggle-sidebar').click();
-    await until(() => nav().dataset['overlay'] === 'true', '一覧を出すと重ねる');
-  });
-
-  it('一覧の幅を引いて変えると決め直す。幅 800: 240 なら重ねず（800 − 240 − 220 = 340）、300 で重ね（280）、250 で重ねない（330）', async () => {
-    setWidth(800);
-    h.restoreFolder = () => Promise.resolve({ id: 1, name: 'フォルダ' });
-    await start([A]);
-    await until(() => !$('#sidebar').hidden, '一覧が出る');
-    button().click();
-    await settle();
-    expect($('#sidebar').style.width).toBe('240px');
-    expect(nav().dataset['overlay']).toBe('false');
-
-    const resizer = $('#sidebar-resizer');
-    const pointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', clientX: number): void => {
-      resizer.dispatchEvent(
-        new PointerEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          clientX,
-          clientY: 100,
-          button: 0,
-          buttons: type === 'pointerup' ? 0 : 1,
-          pointerId: 1,
-          pointerType: 'mouse',
-          isPrimary: true,
-        }),
-      );
-    };
-    // 引いている途中（pointermove）で決め直す。離すのを待たない
-    pointer('pointerdown', 240);
-    pointer('pointermove', 300);
-    expect($('#sidebar').style.width).toBe('300px');
-    await until(() => nav().dataset['overlay'] === 'true', '一覧を広げると重ねる');
-    pointer('pointermove', 250);
-    expect($('#sidebar').style.width).toBe('250px');
-    await until(() => nav().dataset['overlay'] === 'false', '一覧を狭めると重ねない');
-    pointer('pointerup', 250);
-    await settle();
-    expect(nav().dataset['overlay']).toBe('false');
-    expect(problems).toEqual([]);
-  });
-
-  it('タブを移ると決め直す。幅 600 で、編集モードのタブ b では重ね、閲覧モードのタブ a では重ねない', async () => {
-    setWidth(600);
-    await start([A, B]);
-    button().click();
-    await settle();
-    // b（閲覧）を見ている
-    expect(nav().dataset['overlay']).toBe('false');
-    $('#toggle-mode').click();
-    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'true', 'b が編集モードになる');
-    await until(() => nav().dataset['overlay'] === 'true', 'b の編集モードで重ねる');
-
-    // モードのボタンを押さずに、タブを移るだけで決め直す
-    tab('a.md').click();
-    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'false', 'a は閲覧モード');
-    await until(() => nav().dataset['overlay'] === 'false', '閲覧モードの a では重ねない');
-    tab('b.md').click();
-    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'true', 'b は編集モードのまま');
-    await until(() => nav().dataset['overlay'] === 'true', '編集モードの b では重ねる');
-    expect(problems).toEqual([]);
-  });
-
-  it('幅 600 では、閲覧モードで重ねず（380 ≥ 320）、編集モードで重ねる（380 < 480）。閲覧へ戻すと重ねない', async () => {
-    setWidth(600);
-    await start([A]);
-    button().click();
-    await settle();
-    expect(nav().dataset['overlay']).toBe('false');
-    $('#toggle-mode').click();
-    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'true', '編集モードになる');
-    await until(() => nav().dataset['overlay'] === 'true', '編集モードで重ねる');
-    $('#toggle-mode').click();
-    await until(() => $('#toggle-mode').getAttribute('aria-pressed') === 'false', '閲覧モードに戻る');
-    await until(() => nav().dataset['overlay'] === 'false', '閲覧モードで重ねない');
-    expect(problems).toEqual([]);
-  });
-});
+// ================================================================ 重ねる（T07 で消した）
+// T04 の「狭いウィンドウでは、本文の上に重ねる（data-overlay）」の 7 件は、T07 で目次を左側へ移して重ねなくなったので消した。
+// 左側の二段・共通の幅・境目・狭いウィンドウで重ならないことは tests/side-wiring.test.ts で確かめる（設計メモ T07）。

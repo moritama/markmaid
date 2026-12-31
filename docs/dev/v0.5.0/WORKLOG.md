@@ -126,3 +126,22 @@
   - `index.html`・`src/ui/style.css`: `#toggle-outline` と `#outline` を追加し、幅 220px 固定、`data-level` 2〜6 の字下げ、`text-overflow: ellipsis` による 1 行省略、`.workspace` 基準の重ね表示（`z-index: 5` で検索欄 `10` より背面）と変数・`light-dark()` による配色を設定した。
   - `src/main.ts`: `createPreview` の `onRender` から `outline.refresh()` を呼ぶため `sync()` より前に `createOutline` と `applyOutline()` を配置し、`localStorage` の例外を吸収した。`placeOutline()` は `applyOutline()`・`sync()`・`renderSidebar()` の両出口・`pointermove`・`resize`（フォルダ未選択時も実行）のすべてで呼び出し、重ね表示時はタブバーの下（`tabBarEl.offsetHeight`）へ配置する形にした。
 - 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）
+
+## T07 設計  (2026-12-31 18:05)
+- 変更ファイル: docs/dev/v0.5.0/design/T07.md, tests/side-static.test.ts（新規）, tests/side-wiring.test.ts（新規）, tests/outline-core.test.ts, tests/outline-static.test.ts, tests/outline-wiring.test.ts, tests/new-save-as-wiring.test.ts
+- 判断したこと:
+  - 幅は一覧と共通で `markmaid.sidebar` に覚える。フォルダを開いていないとき目次だけで境目を引いても、`visible` は変えずに幅だけを保存する（今の保存は `{ visible, width }` を一緒に書くため）。
+  - 境目の `hidden` は「`#sidebar` と `#outline` が両方隠れているとき」。`renderSidebar` のフォルダが無い分岐でも目次が出ていれば残す。`resize` はフォルダが無くても幅を合わせる。前のフォルダの復元が目次より後に終わる順番も確かめた。
+  - 二段の高さ・それぞれの中だけのスクロールは、jsdom に大きさが無いので CSS の文字（`.side` の縦の flex、`.sidebar`・`.outline` の最後の `flex: 1 1 0`・`min-height: 0`・`overflow: auto`、`.side` が幅・余白・枠を持たず伸びない）で確かめ、見た目は目視に回した。
+  - 段の間の線は、`index.html` を入れた文書で `hidden` を付け外しし、jsdom の `matches` で合う規則に `var(--line)` の上・下の枠があるかで見る（`:not([hidden])`・`+` の書き方を許す。付ける段は任せる）。段の頭の「目次」は `::before` の `content` と、`.folder-name` と同じ `font-weight` で見る。
+  - T04 の右端の作りを消したことは、`data-overlay` の規則、目次の規則の `position: absolute|fixed`・`right`・`border-left`、`.workspace` の `position: relative`、`main.ts` の `outlineOverlays`・`overlay`・`.style.top` が無いことで見る。`.find-bar` の基準は `.panes` なので、`.workspace` の `position: relative` を消しても検索欄は変わらない。
+  - メニューで一覧を隠すケースは、Ctrl+B の直後だと `createCommandGate`（300 ms）に二重として捨てられるので、別のケースにした。
+  - 作業用の試作（`.agy-out/` の中。コミットしない）で `index.html`・`style.css`・`src/core/outline.ts`・`main.ts` を差し替え、T07・T04・一覧・メニューの 10 ファイル 209 件が通ることを確かめた。試作の全件実行で落ちたのは、試作の場所にファイルが無い（Rust・README・platform を読む）テストだけ。
+  - 実装の前は、新しい 2 ファイルの 35 件のうち 29 件と、書き換えた 2 件の計 31 件が「機能がまだ無い」ために落ちる。通る 6 件は見張り。今ある、変えていないテストファイルはすべて通る。`npx tsc --noEmit` の誤りは 0。
+- 期待値を変えた既存テスト（全件。詳しくは設計メモ T07「期待値を変えた既存テスト」）:
+  - `tests/outline-core.test.ts`: `OUTLINE_WIDTH` の 1 件と `outlineOverlays` の 8 件を消し、「export しない」の 1 件に替えた（§5.1）。
+  - `tests/outline-static.test.ts`: 置き場所のケースを「`#side` の中で `#sidebar` の後」に書き換え、220px・右端に重ねる・検索欄より後ろの 3 件を消した（§5.5）。
+  - `tests/outline-wiring.test.ts`: `data-overlay` の 7 件を消した（§5.5、H13）。
+  - `tests/new-save-as-wiring.test.ts`: `afterAll` で本物の `setTimeout` で 200 ms 待つようにした。期待値は変えない（§6 T07「一緒に直すテスト」）。
+- 外部の事実: フレックスの子の自動の最小の大きさと `min-height: 0`（<https://drafts.csswg.org/css-flexbox-1/#min-size-auto>、2026-12-31）。`flex: <数>` は `<数> 1 0` で、空きを係数の割合で分ける（<https://drafts.csswg.org/css-flexbox-1/#flex-common>、2026-12-31）。`[hidden]` の `display: none` はブラウザの既定の規則で、作者の `display` で上書きされる（<https://html.spec.whatwg.org/multipage/rendering.html#hidden-elements>、2026-12-31）。`A + B` と `:not([hidden])`（<https://www.w3.org/TR/selectors-4/>、2026-12-31）。
+- 未解決: なし。
