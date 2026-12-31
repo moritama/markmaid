@@ -354,13 +354,19 @@ describe('並びと見ていたタブが戻る（§6 T02 うまくいく場合�
   });
 
   it('起動の引数のファイルが前回のタブにもあれば、増やさずにそのタブを見せる', async () => {
-    h.restore = async () => restored([A, B], A);
+    // 渡されたファイルを前回の並びの真ん中にして、復元の後に開くこと（並びが崩れないこと）もあわせて確かめる。
+    // 記録の読み取りに少し（1.5 秒よりずっと短く）かかるようにし、待たずに開くと [a, c, b] になる形にする
+    h.restore = async () => {
+      await realSleep(30);
+      return restored([A, B, C], A);
+    };
     h.launched = [B];
     await start(FILES);
-    await until(() => labels().length === 2 && h1() === 'い', 'b を見せる');
+    await until(() => labels().length === 3 && h1() === 'い', 'b を見せる');
     await settle();
-    expect(names()).toEqual(['a.md', 'b.md']);
+    expect(names()).toEqual(['a.md', 'b.md', 'c.md']);
     expect(pressedName()).toBe('b.md');
+    await until(() => same(lastRemembered(), { paths: [A, B, C], active: B }), '並びを変えずに b を見ていたことを覚える');
   });
 
   it('次に起動しても、また同じように戻る（覚えたものを、次の起動で戻す）', async () => {
@@ -498,8 +504,11 @@ describe('時間がかかるとき（§3.4 の 3、閉じるとき。偽のタ�
     h.launched = [N];
     await start(FILES);
     await settle();
-    // 1500 ms = 指示書 §3.4 の 3 の「1.5 秒」
-    await advance(1500);
+    // 1500 ms = 指示書 §3.4 の 3 の「1.5 秒」。1499 ms ではまだ開かない（復元を待っている）
+    await advance(1499);
+    expect(names()).not.toContain('new.md');
+    expect(h1()).not.toBe('新');
+    await advance(1);
     await until(() => h1() === '新' && title().includes('new.md'), '1.5 秒で new.md を見せる');
     // 戻し終えるまでは覚えない（前回の記録を消さない）
     expect(h.remembered).toEqual([]);

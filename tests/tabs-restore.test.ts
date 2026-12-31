@@ -212,6 +212,12 @@ describe('開けないファイルは飛ばして数える（§6 T02 うまく�
     expect(s.paths()).toEqual([A, B]);
     expect(s.tabs.state().path).toBe(B);
     expect(s.prompts.notify).not.toHaveBeenCalled();
+    // 読む順番: 見せるタブ（gone.md）を最初に試し、残りは右から（gone2.md → b → a）。
+    // 無いファイルを read で試すかは実装に任せるので、開けたファイルの順番と、試したなら gone.md が最初であることを見る
+    const reads = s.readPaths();
+    expect(reads.filter((p) => p === A || p === B)).toEqual([B, A]);
+    if (reads.includes('/docs/gone.md')) expect(reads[0]).toBe('/docs/gone.md');
+    if (reads.includes('/docs/gone2.md')) expect(reads.indexOf('/docs/gone2.md')).toBeLessThan(reads.indexOf(B));
   });
 
   it('1 件で開けなければ 1 を返し、空の無題のまま', async () => {
