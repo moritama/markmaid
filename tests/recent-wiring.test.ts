@@ -35,6 +35,9 @@ const h = vi.hoisted(() => ({
   take: (() => Promise.resolve(null)) as () => Promise<{ id: number; name: string } | null>,
   onFolder: null as null | (() => void),
   onMissing: null as null | ((item: { kind: 'file' | 'folder'; name: string }) => void),
+  // 前回のタブの記録（T02）
+  rememberTabsCalls: 0,
+  rememberTabs: (() => Promise.resolve()) as () => Promise<void>,
 }));
 
 vi.mock('../src/platform/tauri-recent', () => ({
@@ -58,7 +61,10 @@ vi.mock('../src/platform/tauri-recent', () => ({
 vi.mock('../src/platform/tauri-history', () => ({
   tauriHistory: {
     restoreTabs: () => h.restore(),
-    rememberTabs: async () => {},
+    rememberTabs: () => {
+      h.rememberTabsCalls += 1;
+      return h.rememberTabs();
+    },
   },
 }));
 vi.mock('../src/platform/tauri-window', () => ({
@@ -199,6 +205,8 @@ beforeEach(() => {
   h.remember = () => Promise.resolve();
   h.takeCalls = [];
   h.take = () => Promise.resolve(null);
+  h.rememberTabsCalls = 0;
+  h.rememberTabs = () => Promise.resolve();
   unhandled.length = 0;
   process.on('unhandledRejection', onUnhandled);
   prepareDom();
@@ -574,5 +582,62 @@ describe('ウィンドウを閉じるとき、覚えている途中のものを�
     await until(() => closing.done(), '閉じてよいと答える');
     expect(closing.value()).toBe(true);
     expect(unhandled).toEqual([]);
+  });
+
+  it('前回のタブの記録（rememberTabs）と rememberFile の両方が終わらなくても、合わせて 1 秒で閉じる（1 秒ずつ続けて待たない）', async () => {
+    h.rememberTabs = () => new Promise<void>(() => {});
+    h.remember = () => new Promise<void>(() => {});
+    h.launched = [A];
+    await start();
+    await until(() => h.rememberCalls.length === 1 && h.rememberTabsCalls >= 1 && names().includes('a.md'), 'タブの記録と覚える処理が始まる');
+    const closing = track(h.canClose!());
+    // 900 ms < 1000 ms（合わせた上限）≦ 900 + 100 ms。続けて待つと 2000 ms かかる
+    await advance(900);
+    expect(closing.done()).toBe(false);
+    await advance(100);
+    await until(() => closing.done(), '合わせて 1 秒で閉じる');
+    expect(closing.value()).toBe(true);
+  });
+
+  it('前回のタブの記録が 600 ms で終わり、rememberFile が終わらないとき、閉じ始めから 1 秒で閉じる（1.6 秒ではない）', async () => {
+    const tabsSaving = deferred<void>();
+    h.rememberTabs = () => tabsSaving.promise;
+    h.remember = () => new Promise<void>(() => {});
+    h.launched = [A];
+    await start();
+    await until(() => h.rememberCalls.length === 1 && h.rememberTabsCalls >= 1 && names().includes('a.md'), 'タブの記録と覚える処理が始まる');
+    const closing = track(h.canClose!());
+    await advance(600);
+    expect(closing.done()).toBe(false);
+    // 600 ms でタブの記録が終わる（その後の記録も、終わった同じ Promise を返す）
+    tabsSaving.resolve();
+    await settle();
+    // 600 + 300 = 900 ms < 1000 ms。rememberFile がまだなので閉じない
+    await advance(300);
+    expect(closing.done()).toBe(false);
+    // 1000 ms（合わせた上限）。タブの記録の後から 1 秒を数え直すと 1600 ms になる
+    await advance(100);
+    await until(() => closing.done(), '閉じ始めから 1 秒で閉じる');
+    expect(closing.value()).toBe(true);
+  });
+
+  it('rememberFile が 500 ms で終わっても、前回のタブの記録が終わるまでは閉じない（両方を待つ。上限 1 秒）', async () => {
+    const tabsSaving = deferred<void>();
+    const saving = deferred<void>();
+    h.rememberTabs = () => tabsSaving.promise;
+    h.remember = () => saving.promise;
+    h.launched = [A];
+    await start();
+    await until(() => h.rememberCalls.length === 1 && h.rememberTabsCalls >= 1 && names().includes('a.md'), 'タブの記録と覚える処理が始まる');
+    const closing = track(h.canClose!());
+    await advance(500);
+    saving.resolve();
+    await settle();
+    // 500 + 200 = 700 ms < 1000 ms。タブの記録がまだなので閉じない
+    await advance(200);
+    expect(closing.done()).toBe(false);
+    tabsSaving.resolve();
+    await until(() => closing.done(), '両方終わったら閉じる');
+    expect(closing.value()).toBe(true);
   });
 });

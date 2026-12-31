@@ -278,6 +278,32 @@ describe('onOpened を呼ばない（§4.3「呼ばないとき」）', () => {
     expect(s.opened()).toEqual([]);
   });
 
+  it('すでに場所のあるタブを、閉じる前の確かめから上書き保存したときは呼ばない（close・confirmCloseAll）', async () => {
+    // タブを閉じる前の確かめ（close）
+    const s = setup({ [A]: 'a', [B]: 'b' });
+    await s.tabs.openPaths([A, B]);
+    s.opened();
+    s.tabs.edit('閉じる前に上書き');
+    s.prompts.confirmUnsaved.mockResolvedValueOnce('save');
+    expect(await s.tabs.close(s.tabs.activeId())).toBe(true);
+    expect(new TextDecoder().decode(s.disk.get(B)), '上書き保存した').toBe('閉じる前に上書き');
+    expect(s.files.pickSavePath).not.toHaveBeenCalled();
+    expect(s.opened()).toEqual([]);
+
+    // ウィンドウを閉じる前の確かめ（confirmCloseAll）。場所のあるタブと「無題」がまざると、「無題」の保存だけで呼ぶ
+    const t = setup({ [A]: 'a' });
+    await t.tabs.openPaths([A]);
+    t.tabs.edit('a を変えた');
+    t.tabs.newTab();
+    t.tabs.edit('無題を書いた');
+    t.opened();
+    t.prompts.confirmUnsaved.mockResolvedValue('save');
+    t.files.pickSavePath.mockResolvedValueOnce('/docs/untitled.md');
+    expect(await t.tabs.confirmCloseAll()).toBe(true);
+    expect(new TextDecoder().decode(t.disk.get(A)), '上書き保存した').toBe('a を変えた');
+    expect(t.opened()).toEqual(['/docs/untitled.md']);
+  });
+
   it('外での変更の読み直しでは呼ばない', async () => {
     const s = setup({ [A]: 'a' });
     await s.tabs.openPaths([A]);

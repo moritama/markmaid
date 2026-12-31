@@ -45,10 +45,15 @@ const balanced = (src: string, from: number, open: '(' | '{' | '['): string | nu
   return null;
 };
 
-/** かっこの中身を、いちばん外側のカンマで分ける */
+/**
+ * かっこの中身を、いちばん外側のカンマで分ける。
+ * < > は型の引数（`None::<&str>`・`Submenu<tauri::Wry>` のように、:: か名前の直後に空白なしで続く <）だけを数える。
+ * 比べる演算子（a < b・a > b）や -> ・ => の > は数えない
+ */
 const splitArgs = (inner: string): string[] => {
   const out: string[] = [];
   let depth = 0;
+  let angle = 0;
   let cur = '';
   for (let i = 0; i < inner.length; i += 1) {
     const c = inner[i]!;
@@ -59,9 +64,12 @@ const splitArgs = (inner: string): string[] => {
       i = j;
       continue;
     }
-    if ('([{<'.includes(c)) depth += 1;
-    if (')]}>'.includes(c)) depth -= 1;
-    if (c === ',' && depth === 0) {
+    if ('([{'.includes(c)) depth += 1;
+    if (')]}'.includes(c)) depth -= 1;
+    const prev = inner[i - 1] ?? '';
+    if (c === '<' && /[\w:]/.test(prev) && inner[i + 1] !== '=' && inner[i + 1] !== '<') angle += 1;
+    if (c === '>' && angle > 0 && prev !== '-' && prev !== '=') angle -= 1;
+    if (c === ',' && depth === 0 && angle === 0) {
       out.push(cur.trim());
       cur = '';
       continue;
@@ -306,13 +314,18 @@ describe('「ファイル」メニューの「最近使ったファイル」「�
 
   it('空のときは使えない（灰色の）状態にする（set_enabled か、作るときの enabled を中身で決める）', () => {
     const src = mainRs();
-    const others = fnNames(src)
+    const bodies = fnNames(src)
       .filter((n) => n !== 'set_folder_menu')
-      .map((n) => fnBody(src, n))
-      .join('\n');
-    const bySetEnabled = /\.set_enabled\s*\(\s*(?!true\s*\)|false\s*\))/.test(others);
-    const byCreate = /Submenu::\w+\s*\([^;]*\bis_empty\s*\(\s*\)/.test(others);
-    expect(bySetEnabled || byCreate).toBe(true);
+      .map((n) => fnBody(src, n));
+    // (1) set_enabled に中身から決めた値を渡す（set_enabled(!list.is_empty()) など）
+    const byValue = bodies.some((b) => /\.set_enabled\s*\(\s*(?!true\s*\)|false\s*\))/.test(b));
+    // (2) 中身が空かで分けて、set_enabled(false) を呼ぶ（if list.is_empty() { …set_enabled(false) } else { …set_enabled(true) } など）
+    const byBranch = bodies.some(
+      (b) => /\.set_enabled\s*\(\s*false\s*\)/.test(b) && /\bis_empty\s*\(\s*\)|\.len\s*\(\s*\)/.test(b),
+    );
+    // (3) 作るときの enabled を中身で決める
+    const byCreate = bodies.some((b) => /Submenu::\w+\s*\([^;]*\bis_empty\s*\(\s*\)/.test(b));
+    expect(byValue || byBranch || byCreate).toBe(true);
   });
 });
 
@@ -331,6 +344,55 @@ describe('作り直し・選んだとき・イベント（§4.2）', () => {
       'run_on_main_thread の中で Store を読み、labels で項目を作っていない',
     ).toBe(true);
   });
+
+  /** root の fn から depth 段までに呼ぶ main.rs の fn の名前（root を含む。spawn の中で呼ぶものも含む） */
+  const reachable = (src: string, root: string, depth: number): Set<string> => {
+    const names = new Set(fnNames(src));
+    const reach = new Set<string>([root]);
+    let frontier = [root];
+    for (let d = 0; d < depth; d += 1) {
+      const next: string[] = [];
+      for (const n of frontier) {
+        for (const m of fnBody(src, n).matchAll(/\b(\w+)\s*(?:::<[^>]*>\s*)?\(/g)) {
+          const c = m[1]!;
+          if (names.has(c) && !reach.has(c)) {
+            reach.add(c);
+            next.push(c);
+          }
+        }
+      }
+      frontier = next;
+    }
+    return reach;
+  };
+  /** n を（reach の中で、何段かを経て）呼ぶ fn の名前 */
+  const ancestors = (src: string, reach: Set<string>, n: string): Set<string> => {
+    const out = new Set<string>();
+    let frontier = [n];
+    while (frontier.length > 0) {
+      const next: string[] = [];
+      for (const t of frontier) {
+        for (const c of reach) {
+          if (c === t || out.has(c) || c === n) continue;
+          if (new RegExp(`\\b${t}\\s*(?:::<[^>]*>\\s*)?\\(`).test(fnBody(src, c))) {
+            out.add(c);
+            next.push(c);
+          }
+        }
+      }
+      frontier = next;
+    }
+    return out;
+  };
+  /** update( … ) の中（記録を書き換える所。push_recent に渡す same など）を除いたもの */
+  const withoutUpdates = (text: string): string => {
+    let out = text;
+    for (let m = /\.\s*update\s*\(/.exec(out); m !== null; m = /\.\s*update\s*\(/.exec(out)) {
+      const inner = balanced(out, m.index + m[0].length - 1, '(') ?? '';
+      out = `${out.slice(0, m.index)}.__updated__${out.slice(m.index + m[0].length + inner.length + 1)}`;
+    }
+    return out;
+  };
 
   /** run_on_main_thread を（その関数の中か、呼ぶ先で）使う、作り直しの関数の名前 */
   const rebuilders = (src: string): string[] => fnNames(src).filter((n) => n !== 'main' && /\brun_on_main_thread\s*\(/.test(fnBody(src, n)));
@@ -353,6 +415,27 @@ describe('作り直し・選んだとき・イベント（§4.2）', () => {
     const choose = expand(src, fnBody(src, 'choose_folder'), 2);
     expect(choose).toMatch(/\bpush_recent\s*\(/);
     expect(callsRebuild(src, choose), 'choose_folder').toBe(true);
+  });
+
+  it('メニューで選んで記録が変わる所（最近使ったフォルダを先頭へ・無くなったものを外す・一覧を消去）でも作り直す', () => {
+    // §4.2「記録が変わるたびに作り直す」。on_menu からたどれる fn のうち、記録を書き換える（.update( を呼ぶ）ものは、
+    // その fn の中か、そこから呼ぶ fn で作り直す
+    const src = mainRs();
+    const reach = reachable(src, 'on_menu', 4);
+    const changers = [...reach].filter((n) => n !== 'main' && /\.\s*update\s*\(/.test(fnBody(src, n)));
+    expect(changers.length, 'on_menu からたどれる所で記録を書き換えていない').toBeGreaterThan(0);
+    // 作り直すのは、その fn（か、そこから呼ぶ fn）でも、その fn を呼ぶ fn の本体でもよい（if forget(…) { 作り直し } など）。
+    // 呼ぶ fn の側は、ほかの所で作り直していることで代わりにしないよう、本体だけを見る
+    for (const n of changers) {
+      const callers = [...reach].filter((c) => c !== n && new RegExp(`\\b${n}\\s*\\(`).test(fnBody(src, c)));
+      const ok = callsRebuild(src, expand(src, fnBody(src, n), 1)) || callers.some((c) => callsRebuild(src, fnBody(src, c)));
+      expect(ok, n).toBe(true);
+    }
+    // その種類の記録を空にする・外す・先頭に入れる
+    const all = expand(src, fnBody(src, 'on_menu'), 5);
+    expect(all, 'files を空にする').toMatch(/\.\s*files\s*(?:\.\s*clear\s*\(|=\s*(?:Vec::new|vec!|Default::default))/);
+    expect(all, 'folders を空にする').toMatch(/\.\s*folders\s*(?:\.\s*clear\s*\(|=\s*(?:Vec::new|vec!|Default::default))/);
+    expect(all, '無くなったものを外す').toMatch(/\.\s*(?:retain|remove|swap_remove)\s*\(/);
   });
 
   it('on_menu（か、そこから呼ぶ関数）が recent-file:・recent-folder:・clear-recent-files・clear-recent-folders を Rust の中で受ける', () => {
@@ -385,8 +468,27 @@ describe('作り直し・選んだとき・イベント（§4.2）', () => {
     const all = expand(src, fnBody(src, 'on_menu'), 4);
     expect(all).toMatch(/\bStore\b/);
     expect(all).toMatch(/\.\s*read\s*\(\s*\)/);
-    expect(all, '記録の files にあるかを確かめていない').toMatch(/\.files\s*\.\s*(?:contains|iter\s*\(\s*\)\s*\.\s*any)\s*\(/);
-    expect(all, '記録の folders にあるかを確かめていない').toMatch(/\.folders\s*\.\s*(?:contains|iter\s*\(\s*\)\s*\.\s*any)\s*\(/);
+    // 書き方は任せる（.files.contains(…) でも、let list = if … { &saved.files } else { &saved.folders }; list.contains(…) でも、
+    // 変数に入れてから調べても、iter().any / position / find でもよい）。
+    // update( … ) の中（記録を書き換える所。push_recent に渡す same など）は数えない
+    const outside = withoutUpdates(all);
+    expect(outside, '記録の files を見ていない').toMatch(/\.\s*files\b(?!\s*\.\s*(?:clear|retain|push|insert|truncate)\s*\()/);
+    expect(outside, '記録の folders を見ていない').toMatch(/\.\s*folders\b(?!\s*\.\s*(?:clear|retain|push|insert|truncate)\s*\()/);
+    // ファイルを開く所（queue_open を呼ぶ fn）と、フォルダを確かめる所（is_dir を呼ぶ fn）は、その fn か、
+    // それを呼ぶ（on_menu からたどれる）fn で、記録の中にあるかを調べる
+    const member = /\.\s*(?:contains|iter\s*\(\s*\)\s*\.\s*(?:any|position|find))\s*\(/;
+    const reach = reachable(src, 'on_menu', 4);
+    for (const [what, use] of [
+      ['ファイルを開く所（queue_open）', /\bqueue_open\s*\(/],
+      ['フォルダを確かめる所（is_dir）', /\bis_dir\s*\(/],
+    ] as const) {
+      const users = [...reach].filter((n) => use.test(fnBody(src, n)));
+      expect(users.length, `${what}が on_menu からたどれない`).toBeGreaterThan(0);
+      for (const n of users) {
+        const guarded = [n, ...ancestors(src, reach, n)].some((c) => member.test(withoutUpdates(fnBody(src, c))));
+        expect(guarded, `${what}（${n}）の前に、記録の中にあるかを調べていない`).toBe(true);
+      }
+    }
   });
 
   it('無いものは markmaid://recent-missing、フォルダは markmaid://recent-folder を送る（emit）', () => {
