@@ -1,6 +1,7 @@
 import { createCommandGate, type Command } from './core/commands';
 import { dirtyMarks } from './core/dirty-marks';
 import { createFolderTree } from './core/folder-tree';
+import { outlineOverlays, parseOutlinePrefs, type OutlinePrefs } from './core/outline';
 import { windowTitle } from './core/session';
 import { fileKeyFor, isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
@@ -24,6 +25,7 @@ import { createTauriWindow } from './platform/tauri-window';
 import { createFindBar, createFinder } from './ui/find';
 import { createFolderList } from './ui/folder-list';
 import { attachLinkHandler } from './ui/links';
+import { createOutline } from './ui/outline';
 import { createPreview } from './ui/preview';
 import { createTabBar } from './ui/tab-bar';
 import { createWorkspace } from './ui/workspace';
@@ -34,6 +36,8 @@ const editorPane = document.querySelector<HTMLElement>('#editor')!;
 const tabBarEl = document.querySelector<HTMLElement>('#tab-bar')!;
 const scroller = document.querySelector<HTMLElement>('.preview-pane') ?? undefined;
 const toggleButton = document.querySelector<HTMLButtonElement>('#toggle-mode')!;
+const toggleOutlineButton = document.querySelector<HTMLButtonElement>('#toggle-outline')!;
+const outlineEl = document.querySelector<HTMLElement>('#outline')!;
 const openButton = document.querySelector<HTMLButtonElement>('#open')!;
 const openFolderButton = document.querySelector<HTMLButtonElement>('#open-folder')!;
 const toggleSidebarButton = document.querySelector<HTMLButtonElement>('#toggle-sidebar')!;
@@ -68,7 +72,10 @@ const images = createTauriImageLoader(() => tabs.state().path);
 const preview = createPreview(root, {
   loadMermaid: async () => (await import('mermaid')).default,
   loadImage: (p) => images.load(p),
-  onRender: () => findBar.refresh(),
+  onRender: () => {
+    findBar.refresh();
+    outline.refresh();
+  },
   onToggleTask: (index, checked) => {
     if (tabs.state().mode !== 'view') return false;
     const next = toggleTask(tabs.state().text, index, checked);
@@ -102,6 +109,12 @@ const workspace = createWorkspace(editorPane, {
   ...(scroller ? { scroller } : {}),
 });
 
+const outline = createOutline(outlineEl, {
+  preview: root,
+  scroller: scroller ?? root,
+  onJump: (top) => workspace.scrollPreviewTo(top),
+});
+
 const tabBar = createTabBar(tabBarEl, {
   onActivate: (id) => tabs.activate(id),
   onClose: (id) => void tabs.close(id),
@@ -128,6 +141,51 @@ function saveSidebarPrefs(prefs: SidebarPrefs): void {
 }
 
 const sidebarPrefs = loadSidebarPrefs();
+
+const OUTLINE_STORAGE_KEY = 'markmaid.outline';
+
+/** 保存された目次の表示設定を読み取る。読み取り失敗時は既定値（非表示）を返す。 */
+function loadOutlinePrefs(): OutlinePrefs {
+  try {
+    return parseOutlinePrefs(localStorage.getItem(OUTLINE_STORAGE_KEY));
+  } catch {
+    return parseOutlinePrefs(null);
+  }
+}
+
+/** 目次の表示設定を保存する。保存できない環境でも例外を出さずに続ける。 */
+function saveOutlinePrefs(prefs: OutlinePrefs): void {
+  try {
+    localStorage.setItem(OUTLINE_STORAGE_KEY, JSON.stringify({ visible: prefs.visible }));
+  } catch {
+    // ストレージ無効時や容量超過時も表示操作自体は続行する
+  }
+}
+
+const outlinePrefs = loadOutlinePrefs();
+
+/** ウィンドウ幅・一覧幅・モードに応じて目次の重ね合わせ表示と上端位置を更新する。 */
+function placeOutline(): void {
+  if (!outlinePrefs.visible) return;
+  const side = sidebarEl.hidden ? 0 : clampSidebarWidth(sidebarPrefs.width, window.innerWidth);
+  const overlay = outlineOverlays(window.innerWidth, side, tabs.state().mode === 'edit');
+  outlineEl.dataset['overlay'] = String(overlay);
+  outlineEl.style.top = overlay ? `${tabBarEl.hidden ? 0 : tabBarEl.offsetHeight}px` : '';
+}
+
+/** 目次の表示状態と切り替えボタン・配置を同期する。 */
+function applyOutline(): void {
+  toggleOutlineButton.setAttribute('aria-pressed', String(outlinePrefs.visible));
+  outline.setVisible(outlinePrefs.visible);
+  placeOutline();
+}
+
+/** 目次の表示状態を変更して保存・反映する。 */
+function setOutlineVisible(visible: boolean): void {
+  outlinePrefs.visible = visible;
+  saveOutlinePrefs(outlinePrefs);
+  applyOutline();
+}
 
 const folderList = createFolderList(sidebarEl, {
   onToggle: (relative) => void tree.toggle(relative),
@@ -180,6 +238,7 @@ function renderSidebar(): void {
     toggleSidebarButton.hidden = true;
     sidebarEl.hidden = true;
     sidebarResizerEl.hidden = true;
+    placeOutline();
     return;
   }
   toggleSidebarButton.hidden = false;
@@ -193,6 +252,7 @@ function renderSidebar(): void {
   }
   const rows = tree.rows();
   folderList.render(folder.name, rows, active, dirtyMarks(rows, paths));
+  placeOutline();
 }
 
 /** サイドバーの表示状態を変更して保存・再描画する。 */
@@ -240,6 +300,7 @@ function sync(): void {
     appWindow.setTitle(title).catch(() => {});
   }
   toggleButton.setAttribute('aria-pressed', String(state.mode === 'edit'));
+  placeOutline();
   preview.setTasksEnabled?.(state.mode === 'view');
 
   const ids = new Set(list.map((t) => t.id));
@@ -432,6 +493,7 @@ window.addEventListener(
   { capture: true },
 );
 toggleButton.addEventListener('click', () => void toggleMode());
+toggleOutlineButton.addEventListener('click', () => setOutlineVisible(!outlinePrefs.visible));
 openButton.addEventListener('click', () => void tabs.openWithDialog());
 openFolderButton.addEventListener('click', () => openFolder());
 toggleSidebarButton.addEventListener('click', () => {
@@ -460,6 +522,7 @@ window.addEventListener('pointermove', (e) => {
     window.innerWidth,
   );
   sidebarEl.style.width = `${sidebarPrefs.width}px`;
+  placeOutline();
 });
 const endSidebarDrag = (): void => {
   if (sidebarDrag === null) return;
@@ -469,6 +532,7 @@ const endSidebarDrag = (): void => {
 window.addEventListener('pointerup', endSidebarDrag);
 window.addEventListener('pointercancel', endSidebarDrag);
 window.addEventListener('resize', () => {
+  placeOutline();
   if (tree.folder() === null) return;
   sidebarEl.style.width = `${clampSidebarWidth(sidebarPrefs.width, window.innerWidth)}px`;
 });
@@ -526,6 +590,7 @@ setInterval(() => {
   if (document.visibilityState === 'visible') checkExternal();
 }, 2000);
 
+applyOutline();
 sync();
 // 版を取れなくても、空のまま使える
 appVersion().then((v) => {

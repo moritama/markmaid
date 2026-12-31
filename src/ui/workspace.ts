@@ -51,6 +51,8 @@ export interface Workspace {
   syncText(text: string): void;
   /** 編集モードでエディタが表示されていれば、エディタ内の検索パネルを開く。 */
   openFind(): void;
+  /** 表示画面を指定の縦位置（px）へスクロールする。 */
+  scrollPreviewTo(top: number): void;
 }
 
 /** プレビュー再描画までのデバウンス待ち時間（ミリ秒）。 */
@@ -372,6 +374,14 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
       if (wanted === 'edit' && editor !== null && !editorPane.hidden) {
         editor.openFind?.();
       }
+    },
+
+    scrollPreviewTo(top: number): void {
+      const sc = deps.scroller;
+      if (!sc) return;
+      // 図の描き終わりを待っている間に移動した位置が、完了後に前の目標へ戻されないようにする
+      aim = null;
+      sc.scrollTop = top;
     },
   };
 }

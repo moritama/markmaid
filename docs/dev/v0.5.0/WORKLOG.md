@@ -116,3 +116,13 @@
 - 外部の事実: `scrollTop` の setter は「scroll an element」で届く範囲に収める、`getBoundingClientRect` は箱の無い要素で 0 の `DOMRect`（<https://drafts.csswg.org/cssom-view/>、2026-12-31）。`details` の `open` は属性を映し、閉じた中身は `content-visibility: hidden`（<https://html.spec.whatwg.org/multipage/interactive-elements.html#the-details-element>、<https://html.spec.whatwg.org/multipage/rendering.html#the-details-and-summary-elements>、2026-12-31）。`localStorage` は `SecurityError`・`QuotaExceededError` を出すことがある（<https://html.spec.whatwg.org/multipage/webstorage.html>、2026-12-31）。`title` はツールチップの補足（<https://html.spec.whatwg.org/multipage/dom.html#the-title-attribute>、2026-12-31）。`text-overflow`（<https://www.w3.org/TR/css-overflow-3/#text-overflow>、2026-12-31）。ほかは §7.1。
 - 未解決: なし。
 - テストレビューへの対応: 採用 3 件・却下 0 件。行を使い回したときに文字・`data-level`・`title` が新しくなること（`tests/outline.test.ts`）、一覧の幅を引いている途中（`pointermove`）とタブの切り替えで `data-overlay` を決め直すこと（`tests/outline-wiring.test.ts`）のテストを足した。設計メモの「テストレビューへの対応」に詳しく書いた。
+
+## T04 実装  (2026-12-31 15:15)
+- 変更ファイル: src/core/outline.ts, src/ui/outline.ts, src/ui/workspace.ts, index.html, src/ui/style.css, src/main.ts
+- 判断したこと:
+  - `src/core/outline.ts`: `OUTLINE_WIDTH = 220` と `parseOutlinePrefs`・`outlineOverlays` を DOM・Tauri 非依存で実装。`parseOutlinePrefs` はオブジェクトかつ `visible === true` のときのみ `{ visible: true }` とし、余分なプロパティを落として返す形にした。
+  - `src/ui/outline.ts`: `setVisible(false)` や初回非表示状態では `refresh()` が見出し探索や計測を一切行わず即復帰するようにした。表示時は `.mermaid` 配下を除く `h1`〜`h6` を抽出し、既存の `button.outline-row` 要素を先頭から使い回して、`textContent`・`title`・`data-level` が変化した箇所のみを更新することでフォーカスや選択を保つようにした。クリック時は `root` への委譲で最新の `headings` 配列を参照し、祖先の閉じた `<details>` を外側まで開いてから `getBoundingClientRect()` で上端を計算し `onJump` に渡す形にした。
+  - `src/ui/workspace.ts`: `Workspace.scrollPreviewTo(top)` を追加し、`aim = null` にした上で `scroller.scrollTop = top` を設定することで、Mermaid 図の描画待機中に移動しても描画完了時に前の目標位置へ戻されないようにした。
+  - `index.html`・`src/ui/style.css`: `#toggle-outline` と `#outline` を追加し、幅 220px 固定、`data-level` 2〜6 の字下げ、`text-overflow: ellipsis` による 1 行省略、`.workspace` 基準の重ね表示（`z-index: 5` で検索欄 `10` より背面）と変数・`light-dark()` による配色を設定した。
+  - `src/main.ts`: `createPreview` の `onRender` から `outline.refresh()` を呼ぶため `sync()` より前に `createOutline` と `applyOutline()` を配置し、`localStorage` の例外を吸収した。`placeOutline()` は `applyOutline()`・`sync()`・`renderSidebar()` の両出口・`pointermove`・`resize`（フォルダ未選択時も実行）のすべてで呼び出し、重ね表示時はタブバーの下（`tabBarEl.offsetHeight`）へ配置する形にした。
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）

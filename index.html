@@ -13,6 +13,7 @@
       <button id="open" type="button" title="ファイルを開く">開く</button>
       <button id="open-folder" type="button" title="フォルダを開く">フォルダを開く</button>
       <button id="toggle-mode" type="button" aria-pressed="false" title="閲覧と編集を切り替える">編集</button>
+      <button id="toggle-outline" type="button" aria-pressed="false" aria-controls="outline" title="目次を出す・隠す">目次</button>
       <p class="status" role="status"></p>
       <span id="version" class="version" title="Markmaid のバージョン"></span>
     </header>
@@ -27,6 +28,7 @@
           <div class="preview-pane"><main id="preview" class="preview" aria-label="プレビュー"></main></div>
         </div>
       </div>
+      <nav id="outline" class="outline" aria-label="目次" hidden></nav>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
