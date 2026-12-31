@@ -1,3 +1,6 @@
+import { referenceTop } from '../core/line-map';
+import { currentHeading } from '../core/outline';
+
 /** 目次部品が利用する外部依存。 */
 export interface OutlineDeps {
   /** 見出しを抽出するプレビュー要素（#preview）。 */
@@ -45,10 +48,72 @@ export function createOutline(root: HTMLElement, deps: OutlineDeps): Outline {
   let visible = false;
   let headings: Element[] = [];
   const rows: HTMLButtonElement[] = [];
+  let held: { index: number; base: number } | null = null;
+  let frameQueued = false;
 
   const note = document.createElement('p');
   note.className = 'outline-note';
   note.textContent = '見出しがありません';
+
+  /** 指定番号の行に aria-current="true" を付け、ほかから外し、目次の見える範囲内に収める。 */
+  const setMark = (index: number): void => {
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]!;
+      if (i === index) {
+        if (row.getAttribute('aria-current') !== 'true') {
+          row.setAttribute('aria-current', 'true');
+        }
+      } else if (row.hasAttribute('aria-current')) {
+        row.removeAttribute('aria-current');
+      }
+    }
+    const activeRow = index >= 0 ? rows[index] : undefined;
+    if (activeRow === undefined) return;
+    const r = activeRow.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    if (r.top < rootRect.top) {
+      root.scrollTop -= rootRect.top - r.top;
+    } else if (r.bottom > rootRect.bottom) {
+      root.scrollTop += r.bottom - rootRect.bottom;
+    }
+  };
+
+  /** 現在の表示位置に応じた見出しへ印を付け直す。押下直後は 1 px 以内なら押した行を保つ。 */
+  const mark = (): void => {
+    if (!visible) return;
+    if (held !== null && Math.abs(deps.scroller.scrollTop - held.base) <= 1) {
+      setMark(held.index);
+      return;
+    }
+    held = null;
+    if (headings.length === 0) {
+      setMark(-1);
+      return;
+    }
+    const scrollerTop = deps.scroller.getBoundingClientRect().top;
+    const scrollTop = deps.scroller.scrollTop;
+    const tops = headings.map((h) => {
+      const rect = h.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return null;
+      return rect.top - scrollerTop + scrollTop;
+    });
+    setMark(currentHeading(tops, referenceTop(deps.scroller) + 8));
+  };
+
+  /** スクロールや高さ変化による再計測を次のアニメーションフレームへ 1 回だけ予約する。 */
+  const queue = (): void => {
+    if (!visible || frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(() => {
+      frameQueued = false;
+      mark();
+    });
+  };
+
+  deps.scroller.addEventListener('scroll', queue, { passive: true });
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => queue()).observe(deps.preview);
+  }
 
   const build = (): void => {
     headings = [...deps.preview.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(
@@ -103,17 +168,25 @@ export function createOutline(root: HTMLElement, deps: OutlineDeps): Outline {
       deps.scroller.getBoundingClientRect().top +
       deps.scroller.scrollTop;
     deps.onJump(top);
+    // 末尾付近では top まで動けないため、移動後の実際の scrollTop を基準に押した印を保つ
+    held = { index, base: deps.scroller.scrollTop };
+    setMark(index);
   });
 
   return {
     refresh(): void {
       if (!visible) return;
       build();
+      held = null;
+      mark();
     },
     setVisible(nextVisible: boolean): void {
       visible = nextVisible;
       root.hidden = !nextVisible;
-      if (nextVisible) build();
+      if (nextVisible) {
+        build();
+        mark();
+      }
     },
   };
 }

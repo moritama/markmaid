@@ -16,6 +16,7 @@ export interface ScrollSync {
   align(from: SideName): void;
   lineOf(side: SideName): number;
   moveTo(side: SideName, line: number): void;
+  jump(top: number, line: number): void;
 }
 
 /** プログラムで動かした画面に対する跳ね返り抑制の記録。 */
@@ -87,6 +88,24 @@ export function createScrollSync(
     put(side, scrollTopFor(s.topOf(line), s.scroller));
   };
 
+  const jump = (top: number, line: number): void => {
+    run += 1;
+    const myRun = run;
+    const ed = sides.editor;
+    put('preview', top);
+    put('editor', scrollTopFor(ed.topOf(line), ed.scroller));
+    // CodeMirror が未描画行の高さを再計測するため、align('preview') と同じく 3 フレーム続けて合わせ直す
+    let left = REALIGN_FRAMES;
+    const tick = (): void => {
+      if (myRun !== run) return;
+      put('preview', top);
+      put('editor', scrollTopFor(ed.topOf(line), ed.scroller));
+      left -= 1;
+      if (left > 0) scheduleFrame(tick);
+    };
+    scheduleFrame(tick);
+  };
+
   const align = (from: SideName): void => {
     run += 1;
     if (!enabled) return;
@@ -147,5 +166,5 @@ export function createScrollSync(
   attach('editor');
   attach('preview');
 
-  return { setEnabled, align, lineOf, moveTo };
+  return { setEnabled, align, lineOf, moveTo, jump };
 }

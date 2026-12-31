@@ -390,6 +390,10 @@ body {
 .outline-row:hover {
   background: var(--bg);
 }
+.outline-row[aria-current='true'] {
+  background: var(--bg);
+  color: var(--link);
+}
 .outline-row:focus-visible {
   outline: 2px solid var(--link);
   outline-offset: -2px;

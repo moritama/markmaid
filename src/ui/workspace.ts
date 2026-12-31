@@ -381,6 +381,10 @@ export function createWorkspace(editorPane: HTMLElement, deps: WorkspaceDeps): W
       if (!sc) return;
       // 図の描き終わりを待っている間に移動した位置が、完了後に前の目標へ戻されないようにする
       aim = null;
+      if (sync !== null && syncing) {
+        sync.jump(top, lineAtTop(previewMap(), top));
+        return;
+      }
       sc.scrollTop = top;
     },
   };

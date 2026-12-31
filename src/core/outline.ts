@@ -24,3 +24,20 @@ export function parseOutlinePrefs(raw: string | null): OutlinePrefs {
   const record = parsed as Record<string, unknown>;
   return { visible: record.visible === true };
 }
+
+/**
+ * 現在の表示位置に対応する見出しの番号（0 始まり）を返す。
+ * 見える見出し（null 以外）のうち、上端が y 以下の最後の見出しを選ぶ。
+ * まだどの見出しも y に届いていなければ見える最初の見出しを返し、見える見出しが無ければ -1 を返す。
+ */
+export function currentHeading(tops: readonly (number | null)[], y: number): number {
+  let firstVisible = -1;
+  let lastReached = -1;
+  for (let i = 0; i < tops.length; i += 1) {
+    const top = tops[i];
+    if (top === null || top === undefined) continue;
+    if (firstVisible === -1) firstVisible = i;
+    if (top <= y) lastReached = i;
+  }
+  return lastReached !== -1 ? lastReached : firstVisible;
+}

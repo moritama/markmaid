@@ -72,6 +72,16 @@ export function isSidebarKey(e: KeyInput, isMac: boolean): boolean {
 }
 
 /**
+ * キー入力が目次の表示切り替えショートカット（Mod+Shift+O）に一致するかを判定する。
+ * 変換中・Alt 併用・Shift 無し、または OS に対応しない修飾キーの場合は false を返す。
+ */
+export function isOutlineKey(e: KeyInput, isMac: boolean): boolean {
+  if (e.isComposing || e.altKey || !e.shiftKey) return false;
+  const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return mod && e.key.toLowerCase() === 'o';
+}
+
+/**
  * ファイル操作（新規作成・名前を付けて保存）のキー入力を判定する。
  * Alt 併用や IME 変換中は誤動作防止のため null を返す。
  */

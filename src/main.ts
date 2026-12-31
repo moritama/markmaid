@@ -3,7 +3,7 @@ import { dirtyMarks } from './core/dirty-marks';
 import { createFolderTree } from './core/folder-tree';
 import { parseOutlinePrefs, type OutlinePrefs } from './core/outline';
 import { windowTitle } from './core/session';
-import { fileKeyFor, isFindKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
+import { fileKeyFor, isFindKey, isOutlineKey, isSidebarKey, shortcutFor, tabKeyFor } from './core/shortcuts';
 import { clampSidebarWidth, parseSidebarPrefs, type SidebarPrefs } from './core/sidebar-layout';
 import { createTabMemory, savedTabs } from './core/tab-memory';
 import { createTabs } from './core/tabs';
@@ -431,6 +431,9 @@ function runCommand(command: Command): void {
     case 'toggle-sidebar':
       if (tree.folder() !== null) setSidebarVisible(!sidebarPrefs.visible);
       break;
+    case 'toggle-outline':
+      setOutlineVisible(!outlinePrefs.visible);
+      break;
     case 'next-tab':
       tabs.next();
       break;
@@ -458,6 +461,11 @@ window.addEventListener(
         e.preventDefault();
         if (gate('find', 'key')) runCommand('find');
       }
+      return;
+    }
+    if (isOutlineKey(input, isMac)) {
+      e.preventDefault();
+      if (gate('toggle-outline', 'key')) runCommand('toggle-outline');
       return;
     }
     if (isSidebarKey(input, isMac)) {

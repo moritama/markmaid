@@ -8,6 +8,7 @@ export const COMMANDS = [
   'find',
   'toggle-mode',
   'toggle-sidebar',
+  'toggle-outline',
   'next-tab',
   'previous-tab',
 ] as const;

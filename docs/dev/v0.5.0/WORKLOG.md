@@ -173,3 +173,12 @@
 - 外部の事実: `scrollIntoView` は外側のスクロールする箱とビューポートも動かす（<https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView>、2026-12-31）。`requestAnimationFrame` は 1 回きり（<https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame>、2026-12-31）。`ResizeObserver` は描く前に知らせる（<https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver>、2026-12-31）。`aria-current="true"`（<https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-current>、2026-12-31）。jsdom 31.3.0 に `scrollIntoView`・`ResizeObserver` が無いこと（実行して確認、2026-12-31）。
 - 未解決: `CmdOrCtrl+Shift+O` の英字 `O` を `muda` 0.22.3 がどう読むかは、ソースを読めず未確認（`CmdOrCtrl+Shift+S` と同じ形なので読めるとみる。読めなくても画面側の `keydown` で動く。朝の目視 (5)）。macOS でキーがメニューと画面の両方に届くかも未確認（v0.4.0 と同じく `createCommandGate` で 1 回にする）。
 - テストレビューへの対応: 採用 1 件・却下 0 件。`tests/workspace-jump.test.ts` の跳ね返りのテストが、続くフレームで表示画面に `top` をもう一度入れる作りだけを通していた（設計メモでは任意）。続く跳ね返りを 150 ms より前に送る形にし、150 ms より遅れて 1 回だけ届く場合を別に足した。どちらの作りでも通ることを試作で確かめた（詳しくは設計メモ T05「テストレビューへの対応」）。
+
+## T05 実装  (2026-12-31 18:36)
+- 変更ファイル: src/core/outline.ts, src/core/commands.ts, src/core/shortcuts.ts, src/ui/outline.ts, src/ui/scroll-sync.ts, src/ui/workspace.ts, src/main.ts, src/ui/style.css, src-tauri/src/main.rs
+- 判断したこと:
+  - `src/core/outline.ts`: `currentHeading` を DOM 非依存で実装。`null` を除外しつつ 1 回の走査で見える最初の番号と `y` 以下の最後の番号を保持し、未到達時は最初の見える見出し、全件不可視・0 件時は `-1` を返す形にした。
+  - `src/ui/outline.ts`: `setMark` は変更のある行の `aria-current` のみを更新（不要行は `removeAttribute`）し、`root` と行の `getBoundingClientRect()` の差分で `root.scrollTop` だけを調整して `scrollIntoView` やフォーカス移動を使わない形にした。`scroll` と `ResizeObserver`（存在時のみ）は `requestAnimationFrame` で 1 回にまとめ、非表示時・非表示予約済みフレームでは計測を行わない。クリック時は `onJump(top)` 後の実 `scrollTop` を基準に 1 px 以内は押した印を保ち、`> 1` px 移動または `refresh()` で解除する。
+  - `src/ui/scroll-sync.ts`・`src/ui/workspace.ts`: `ScrollSync.jump(top, line)` を追加し、`put` による跳ね返り記録と `align('preview')` 同等の 3 フレーム再調整（利用者操作や別の移動・`setEnabled` で中断）を行う。`scrollPreviewTo` は連動中のみ `sync.jump(top, lineAtTop(previewMap(), top))` を呼び、閲覧モードや非連動時は既存の `scrollTop` 設定のみにとどめた。
+  - `src/core/commands.ts`・`src/core/shortcuts.ts`・`src/main.ts`・`src-tauri/src/main.rs`・`src/ui/style.css`: `COMMANDS` に `'toggle-outline'` を追加し、`isOutlineKey` と `keydown`（capture、フォルダ有無・モード問わず `preventDefault` + `gate`）で処理。メニューは Windows で `None::<&str>`・`\tCtrl+Shift+O`、macOS で `Some("CmdOrCtrl+Shift+O")` とし、`FolderMenuItem` には登録しない。印の CSS は `.folder-row[aria-current='true']` と同一の変数（`var(--bg)`、`var(--link)`）にした。
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）

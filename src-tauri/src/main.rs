@@ -680,6 +680,13 @@ fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri
         None::<&str>,
     )?;
     remember_folder_item(app, &toggle_sidebar);
+    let toggle_outline = MenuItem::with_id(
+        app,
+        "toggle-outline",
+        "目次を出す・隠す\tCtrl+Shift+O",
+        true,
+        None::<&str>,
+    )?;
     let next_tab = MenuItem::with_id(app, "next-tab", "次のタブ\tCtrl+Tab", true, None::<&str>)?;
     let previous_tab = MenuItem::with_id(
         app,
@@ -695,6 +702,7 @@ fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri
         &[
             &toggle_mode,
             &toggle_sidebar,
+            &toggle_outline,
             &PredefinedMenuItem::separator(app)?,
             &next_tab,
             &previous_tab,
@@ -799,6 +807,13 @@ fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
         Some("CmdOrCtrl+B"),
     )?;
     remember_folder_item(app, &toggle_sidebar);
+    let toggle_outline = MenuItem::with_id(
+        app,
+        "toggle-outline",
+        "目次を出す・隠す",
+        true,
+        Some("CmdOrCtrl+Shift+O"),
+    )?;
     let next_tab = MenuItem::with_id(app, "next-tab", "次のタブ", true, Some("Ctrl+Tab"))?;
     let previous_tab = MenuItem::with_id(
         app,
@@ -814,6 +829,7 @@ fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
         &[
             &toggle_mode,
             &toggle_sidebar,
+            &toggle_outline,
             &PredefinedMenuItem::separator(app)?,
             &next_tab,
             &previous_tab,
