@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod folders;
+mod history;
 mod paths;
 
 use std::io::Read;
@@ -95,6 +96,7 @@ async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
 }
 
 const FOLDER_FILE: &str = "folder.json";
+const HISTORY_FILE: &str = "history.txt";
 
 /// 画面に返すフォルダ情報
 #[derive(serde::Serialize)]
@@ -208,6 +210,54 @@ async fn allow_folder_file(
     Ok(text)
 }
 
+/// 前回のタブの復元の結果
+#[derive(serde::Serialize)]
+struct RestoredTabs {
+    paths: Vec<String>,
+    active: Option<String>,
+    missing: usize,
+}
+
+/// 記録されている前回のタブのうち、開けるファイルだけを許可して返す（H6）
+#[tauri::command]
+async fn restore_tabs(app: tauri::AppHandle) -> RestoredTabs {
+    // Store の鍵を外してからファイルシステムを確認する
+    let saved = app.state::<history::Store>().read();
+    let mut opened: Vec<String> = Vec::new();
+    let mut missing = 0;
+    for text in saved.tabs {
+        let path = PathBuf::from(&text);
+        if paths::is_openable_file(&path) && app.fs_scope().allow_file(&path).is_ok() {
+            opened.push(text);
+        } else {
+            missing += 1;
+        }
+    }
+    let active = saved.active.filter(|a| opened.contains(a));
+    RestoredTabs {
+        paths: opened,
+        active,
+        missing,
+    }
+}
+
+/// 現在開いているタブを記録する。すでに許可されているパスだけを残す（H6）
+#[tauri::command]
+async fn remember_tabs(app: tauri::AppHandle, paths: Vec<String>, active: Option<String>) {
+    // Store の鍵を持つ前に fs スコープの許可状態を確認する
+    let mut kept: Vec<String> = Vec::new();
+    for text in paths {
+        if !kept.contains(&text) && app.fs_scope().is_allowed(&PathBuf::from(&text)) {
+            kept.push(text);
+        }
+    }
+    let active = active.filter(|a| kept.contains(a));
+    app.state::<history::Store>().update(move |h| {
+        h.tabs = kept;
+        h.active = active;
+    });
+}
+
 fn main() {
     #[cfg(windows)]
     if tauri::webview_version().is_err() {
@@ -235,6 +285,7 @@ fn main() {
         .manage(PendingFiles::default())
         .manage(folders::OpenFolder::default())
         .manage(FolderMenuItem::default())
+        .manage(history::Store::default())
         .invoke_handler(tauri::generate_handler![
             read_image,
             take_opened_files,
@@ -243,9 +294,15 @@ fn main() {
             restore_folder,
             list_folder,
             allow_folder_file,
-            set_folder_menu
+            set_folder_menu,
+            restore_tabs,
+            remember_tabs
         ])
         .setup(|app| {
+            // 前回のタブと最近使ったものの記録を開く（起動の引数を読むより前に行う）
+            if let Ok(dir) = app.path().app_config_dir() {
+                app.state::<history::Store>().open(dir.join(HISTORY_FILE));
+            }
             // 相対パスは今のフォルダから見る。canonicalize は Windows で \\?\ になるため使わない
             let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
             let cwd = std::env::current_dir().unwrap_or_default();

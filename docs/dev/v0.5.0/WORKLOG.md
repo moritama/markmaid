@@ -32,3 +32,10 @@
   - 採用: parse の隣り合わない重なり、保存の途中に届いたものがあるときの失敗、`app_config_dir()` を history.txt の組み立てと同じ所で確かめる、`remember_tabs` の引数のキーの順番・省略記法と `tauriHistory` の型の書き方を問わない（一部採用）。
   - 却下: 一時ファイル名 `.tmp` の固定を外す指摘（「前の書きかけ」の受け入れ条件を試すために名前を決めているため）。
   - 参照用の実装で 3 つのテストファイルが全件通ること、新しい文字の確かめが合成した正しい形を通し誤った形を落とすこと、実装の前はまだ無いモジュールのためだけに失敗すること（`npx tsc --noEmit` の誤りはまだ無い 2 つのモジュールだけ）を確かめた。
+
+## T01 実装  (2026-12-31 12:03)
+- 変更ファイル: src-tauri/src/history.rs, src-tauri/src/main.rs, src/ports/history.ts, src/platform/tauri-history.ts, src/core/tab-memory.ts
+- 判断したこと:
+  - `src-tauri/src/history.rs`: テスト要件および設計メモに従い標準ライブラリのみで実装。重複排除には `HashSet` を用いて先に出たパスを残し、`file` と `folder` は `MAX_RECENT` (10件) に制限、`tab` は制限なしとした。`Store::open` でファイルを読み込んだ後にロックを取得し、`Store::update` では一時ファイル（`.tmp`）への書き込みと `rename` をロック内で実行する。
+  - `src/core/tab-memory.ts`: 受け取った `SavedTabs` を複製して保持し、連続する同一内容の保存をスキップする。`save` の同期例外と Promise 拒否をどちらも 2 引数の `.then` で捕捉し、失敗時は直前の成功状態を忘れる一方、待機中の更新が残っていればそれを続けて保存する。
+- 未解決: `npx tsc --noEmit` がサンドボックス内で終了コード 255 となり実行できなかったため、スクリプト側の全体検査で検証予定。
