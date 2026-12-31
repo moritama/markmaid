@@ -24,14 +24,10 @@ describe('index.html（§4.5「index.html に足すもの」、H12）', () => {
     expect(b?.hasAttribute('hidden')).toBe(false);
   });
 
-  it('ツールバーに「一覧」のボタン #toggle-sidebar（type="button"、aria-pressed）があり、初めは hidden', () => {
-    const doc = parse();
-    const b = doc.querySelector('.toolbar #toggle-sidebar');
-    expect(b?.tagName).toBe('BUTTON');
-    expect(b?.getAttribute('type')).toBe('button');
-    expect(b?.textContent?.trim()).toBe('一覧');
-    expect(['true', 'false']).toContain(b?.getAttribute('aria-pressed'));
-    expect(b?.hasAttribute('hidden')).toBe(true);
+  // T08 で書き換えた（設計メモ T08「期待値を変えた既存テスト」）。前は「ツールバーに「一覧」のボタン #toggle-sidebar がある」。
+  // 今は左側全体を Cmd+B・メニューで出し入れし、ツールバーにボタンを置かない（§5.6、H13）
+  it('ツールバーに「一覧」のボタン #toggle-sidebar は無い', () => {
+    expect(parse().querySelector('#toggle-sidebar')).toBeNull();
   });
 
   it('左側の一覧 #sidebar は nav で、境目 #sidebar-resizer とともに、初めは hidden', () => {
@@ -99,11 +95,13 @@ const rulesMatching = (el: Element): string[] =>
     .map((r) => r.body);
 
 describe('style.css（hidden で隠れる、H13 の色）', () => {
-  it('#sidebar・#sidebar-resizer・#toggle-sidebar の display を決めるなら、[hidden] のときに display: none になる規則もある', () => {
+  // T08 で、見る要素から #toggle-sidebar（無くなった）を外し、左側の段の要素（§5.6「hidden を付けたものは、display を決めた規則が
+  // あっても消える」）を足した
+  it('#sidebar・#sidebar-resizer と左側の段の要素の display を決めるなら、[hidden] のときに display: none になる規則もある', () => {
     const doc = parse();
     document.body.replaceChildren(...[...doc.body.children].map((e) => document.importNode(e, true)));
     try {
-      for (const q of ['#sidebar', '#sidebar-resizer', '#toggle-sidebar']) {
+      for (const q of ['#sidebar', '#sidebar-resizer', '#side', '#side-divider', '#folder-empty', '#outline']) {
         const el = document.querySelector(q)!;
         el.setAttribute('hidden', '');
         const rules = rulesMatching(el);

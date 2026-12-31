@@ -114,18 +114,10 @@ const idIs = (src: string, arg: string, constName: string): boolean => arg === c
 
 const nonAscii = /[^\x00-\x7f]/;
 
-/**
- * 「一覧を出す・隠す」の項目を FolderMenuItem に覚える所。メニューの関数の中に直接書くか、
- * FolderMenuItem を使う別の関数（set_folder_menu・main のほか）を呼ぶ
- */
-const remembersFolderItem = (src: string, menuBody: string): boolean => {
-  if (/\bFolderMenuItem\b/.test(menuBody)) return true;
-  const helpers = [...src.matchAll(/\bfn\s+(\w+)/g)]
-    .map((m) => m[1]!)
-    .filter((n) => !['main', 'set_folder_menu', 'windows_menu', 'macos_menu'].includes(n))
-    .filter((n) => /\bFolderMenuItem\b/.test(fnBody(src, n) ?? ''));
-  return helpers.some((n) => new RegExp(`\\b${n}\\s*\\(`).test(menuBody));
-};
+// T08 で、「一覧を出す・隠す」を FolderMenuItem に覚えて灰色を切り替える作り（set_folder_menu・remember_folder_item）を消した。
+// 項目は「サイドバーを出す・隠す」になり、いつも使える（§5.6「メニュー」。設計メモ T08「期待値を変えた既存テスト」）
+/** toggle-sidebar の文字（\t の前）が「サイドバー」の出し入れであること */
+const sidebarLabel = /^"サイドバーを出す・隠す(?:\\t|")/;
 
 // 操作の名前と、Windows で右に出すキーの文字（§5.3 の表）。null は、キーの文字を出さない項目
 const WINDOWS_KEYS: [string, string | null][] = [
@@ -212,10 +204,11 @@ describe('windows_menu（§5.3、H11「Windows のメニューには、キーを
     expect(b).not.toMatch(/\.accelerator\s*\(|MenuItemBuilder|CheckMenuItem|IconMenuItem/);
   });
 
-  it('「一覧を出す・隠す」は、初めは使えない（enabled が false）。ほかの項目は使える', () => {
+  // T08 で書き換えた。前は「一覧を出す・隠す は初めは使えない（false）」
+  it('「サイドバーを出す・隠す」（toggle-sidebar）も含め、どの項目もいつも使える（enabled が true）', () => {
     const items = menuItems(body());
-    expect(itemFor(items, '"toggle-sidebar"')?.enabled).toBe('false');
-    for (const [id] of WINDOWS_KEYS.filter(([x]) => x !== 'toggle-sidebar')) {
+    expect(itemFor(items, '"toggle-sidebar"')?.text).toMatch(sidebarLabel);
+    for (const [id] of WINDOWS_KEYS) {
       expect(itemFor(items, `"${id}"`)?.enabled, id).toBe('true');
     }
   });
@@ -251,8 +244,9 @@ describe('windows_menu（§5.3、H11「Windows のメニューには、キーを
     expect(body()).not.toMatch(/PredefinedMenuItem::(?:quit|close_window|fullscreen)\b/);
   });
 
-  it('「一覧を出す・隠す」の項目を、manage した FolderMenuItem に覚える（直接か、FolderMenuItem を使う関数を呼ぶ）', () => {
-    expect(remembersFolderItem(mainRs(), body())).toBe(true);
+  // T08 で書き換えた。前は「FolderMenuItem に覚える」
+  it('サイドバーの項目を、灰色の切り替えのために覚えない（FolderMenuItem・remember_folder_item を使わない）', () => {
+    expect(body()).not.toMatch(/\bFolderMenuItem\b|\bremember_folder_item\b/);
   });
 });
 
@@ -278,8 +272,11 @@ describe('macos_menu（§5.3）', () => {
     else expect(item.accel, `${id} の accelerator`).toMatch(new RegExp(`^Some\\s*\\(\\s*"${accel.replace(/\+/g, '\\+')}"\\s*\\)$`));
   });
 
-  it('「一覧を出す・隠す」は、初めは使えない（enabled が false）', () => {
-    expect(itemFor(menuItems(body()), '"toggle-sidebar"')?.enabled).toBe('false');
+  // T08 で書き換えた。前は「初めは使えない（false）」
+  it('「サイドバーを出す・隠す」（toggle-sidebar）は、いつも使える（enabled が true）', () => {
+    const item = itemFor(menuItems(body()), '"toggle-sidebar"');
+    expect(item?.enabled).toBe('true');
+    expect(item?.text).toMatch(sidebarLabel);
   });
 
   it('今までの項目（終了の CmdOrCtrl+Q、タブを閉じるの CmdOrCtrl+W、編集・フルスクリーン・ウインドウ）は残る', () => {
@@ -294,8 +291,9 @@ describe('macos_menu（§5.3）', () => {
     expect(b).not.toMatch(/PredefinedMenuItem::(?:quit|close_window)\b/);
   });
 
-  it('「一覧を出す・隠す」の項目を、manage した FolderMenuItem に覚える（直接か、FolderMenuItem を使う関数を呼ぶ）', () => {
-    expect(remembersFolderItem(mainRs(), body())).toBe(true);
+  // T08 で書き換えた。前は「FolderMenuItem に覚える」
+  it('サイドバーの項目を、灰色の切り替えのために覚えない（FolderMenuItem・remember_folder_item を使わない）', () => {
+    expect(body()).not.toMatch(/\bFolderMenuItem\b|\bremember_folder_item\b/);
   });
 });
 
@@ -325,11 +323,11 @@ describe('main() のつなぎと、押されたときの道（§5.3）', () => {
     expect(stmt).toMatch(/\bon_menu\s*\(\s*app\s*,\s*event\s*\.\s*id\s*\(\s*\)\s*\.\s*as_ref\s*\(\s*\)\s*\)/);
   });
 
-  it('FolderMenuItem を manage する。中身は Mutex<Option<MenuItem<…Wry>>>', () => {
+  // T08 で書き換えた。前は「FolderMenuItem を manage する」（§5.6「使わなくなる…FolderMenuItem・remember_folder_item（Rust）…を消す」）
+  it('FolderMenuItem・remember_folder_item は無い（manage もしない）', () => {
     const src = mainRs();
-    expect(src).toMatch(/\.manage\s*\(\s*FolderMenuItem::default\s*\(\s*\)\s*\)/);
-    expect(src).toMatch(/struct\s+FolderMenuItem\s*\(\s*(?:pub\s+)?(?:std::sync::)?Mutex\s*<\s*Option\s*<\s*(?:tauri::menu::)?MenuItem\s*<\s*(?:tauri::)?Wry\s*>\s*>\s*>\s*\)/);
-    expect(attrsBefore(src, /struct\s+FolderMenuItem\b/)).toMatch(/derive\s*\([^)]*\bDefault\b/);
+    expect(src).not.toMatch(/\bFolderMenuItem\b/);
+    expect(src).not.toMatch(/\bremember_folder_item\b/);
   });
 
   it('on_menu は、両方の OS で使う（#[cfg] を付けない）。終了は request_quit、タブを閉じるは markmaid://close-tab、ほかは markmaid://menu に id を送る', () => {
@@ -364,24 +362,16 @@ describe('main() のつなぎと、押されたときの道（§5.3）', () => {
   });
 });
 
-describe('コマンド set_folder_menu（§5.3）', () => {
-  it('#[tauri::command] で、引数 open: bool を受け、FolderMenuItem の項目を set_enabled(open) で変える', () => {
+// T08 で書き換えた。前は「set_folder_menu が #[tauri::command] で、FolderMenuItem を set_enabled(open) で変える」と
+// 「generate_handler! に set_folder_menu を登録する」（§5.6「使わなくなる set_folder_menu…を消す」）
+describe('コマンド set_folder_menu は無い（§5.6）', () => {
+  it('fn set_folder_menu は無く、generate_handler! にも無い。今までのほかのコマンドは残す', () => {
     const src = mainRs();
-    const m = /\bfn\s+set_folder_menu\s*(?:<[^>]*>)?\s*\(/.exec(src);
-    expect(m, 'fn set_folder_menu が無い').not.toBeNull();
-    const params = balanced(src, (m?.index ?? 0) + (m?.[0].length ?? 1) - 1, '(') ?? '';
-    expect(params).toMatch(/\bopen\s*:\s*bool\b/);
-    expect(attrsBefore(src, /(?:async\s+)?fn\s+set_folder_menu\b/)).toMatch(/#\s*\[\s*tauri::command\s*\]/);
-    const body = fnBody(src, 'set_folder_menu') ?? '';
-    // State<'_, FolderMenuItem> で受けるか、app.state::<FolderMenuItem>() で取る
-    expect(`${params}\n${body}`).toMatch(/\bFolderMenuItem\b/);
-    expect(body).toMatch(/\.set_enabled\s*\(\s*open\s*\)/);
-  });
-
-  it('generate_handler! に登録し、今までのコマンドも残す', () => {
-    const list = /generate_handler!\s*\[([^\]]*)\]/.exec(mainRs())?.[1] ?? '';
-    const names = list.split(',').map((s) => s.trim()).filter(Boolean);
-    for (const n of ['set_folder_menu', 'read_image', 'take_opened_files', 'file_key', 'choose_folder', 'restore_folder', 'list_folder', 'allow_folder_file']) {
+    expect(src).not.toMatch(/\bfn\s+set_folder_menu\b/);
+    const list = /generate_handler!\s*\[([^\]]*)\]/.exec(src)?.[1] ?? '';
+    const names = list.split(',').map((s) => s.trim().split('::').pop()).filter(Boolean);
+    expect(names).not.toContain('set_folder_menu');
+    for (const n of ['read_image', 'take_opened_files', 'file_key', 'choose_folder', 'restore_folder', 'list_folder', 'allow_folder_file']) {
       expect(names, n).toContain(n);
     }
   });

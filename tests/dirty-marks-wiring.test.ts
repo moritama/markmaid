@@ -1,8 +1,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FolderEntry, FolderInfo, FolderListing } from '../src/ports/folders';
 import type { CreateEditor } from '../src/ui/workspace';
+
+// 編集画面に文字を入れた後の描き直しのタイマーが、画面の環境が片付いた後に動くと「処理されない誤り」
+// （document is not defined など）になることがある。ファイルの最後に、本物の時計で 400 ms 待ってから終える
+// （指示書 §6 T08「一緒に直すテスト」。設計メモ T08）。期待値は変えない。
+const realSetTimeoutForEnd = globalThis.setTimeout;
+afterAll(async () => {
+  await new Promise<void>((resolve) => realSetTimeoutForEnd(resolve, 400));
+});
 
 // 指示書 §3 の main.ts の節と、§6 T01 の受け入れ条件を、index.html と main.ts を本物のまま動かして確かめる。
 // Tauri に頼る src/platform/ の部品だけを、src/ports/ と同じ形の偽物に差し替える（tests/sidebar-wiring.test.ts と同じやり方）。

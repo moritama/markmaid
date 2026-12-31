@@ -57,14 +57,12 @@ describe('onMenuCommand（§5.2）', () => {
   });
 });
 
-describe('setFolderMenu（§5.2）', () => {
-  it('コマンド set_folder_menu を { open } で呼ぶ（true も false も）', async () => {
-    const { setFolderMenu } = await load();
-    await setFolderMenu(true);
-    await setFolderMenu(false);
-    expect(t.invokes).toEqual([
-      { cmd: 'set_folder_menu', args: { open: true } },
-      { cmd: 'set_folder_menu', args: { open: false } },
-    ]);
+// T08 で書き換えた。前は「setFolderMenu がコマンド set_folder_menu を { open } で呼ぶ」。
+// §5.6「使わなくなる…setFolderMenu（src/platform/tauri-commands.ts）を消す」（設計メモ T08「期待値を変えた既存テスト」）
+describe('setFolderMenu は無い（§5.6）', () => {
+  it('setFolderMenu を export せず、読み込んでも set_folder_menu を呼ばない', async () => {
+    const mod: Record<string, unknown> = { ...(await load()) };
+    expect(Object.keys(mod)).not.toContain('setFolderMenu');
+    expect(t.invokes.filter((i) => i.cmd === 'set_folder_menu')).toEqual([]);
   });
 });

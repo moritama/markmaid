@@ -7,6 +7,7 @@ import type { Command } from '../src/core/commands';
 // 指示書 §5.4（メニューとキー）・§5.3（印、編集モードで目次が変わる時）と §6 T05 の受け入れ条件のうち、
 // main.ts のつなぎを、index.html と main.ts を本物のまま動かして確かめる（tests/menu-wiring.test.ts と同じやり方）。
 // - メニュー・キー・ボタンのどれでも目次を出し入れできる。1 回のキー操作（キーとメニューの両方から届く）で 2 回動かない
+//   （T08 で、ボタンを目次の段の見出し #outline-header に、aria-pressed を aria-expanded に替えた。設計メモ T08）
 // - フォルダを開いていなくても、メニューとキーで出せる
 // - 編集モードで見出しを書き換えると、表示画面と同じ時に目次も変わる
 // - スクロールと、押した見出しに印が付く（つなぎの確かめ。細かい規則は tests/outline-current.test.ts）
@@ -110,10 +111,11 @@ beforeAll(() => {
   }
 });
 
-// 編集画面に文字を入れた後、CodeMirror が遅れて動くのを待ってから環境を片付ける（指示書 §6 T07「一緒に直すテスト」と同じ）
+// 編集画面に文字を入れた後、CodeMirror と描き直しのタイマーが遅れて動くのを待ってから環境を片付ける
+// （指示書 §6 T07・T08「一緒に直すテスト」。T08 で 200 ms から 400 ms にした）
 const realSetTimeout = globalThis.setTimeout;
 afterAll(async () => {
-  await new Promise((r) => realSetTimeout(r, 200));
+  await new Promise((r) => realSetTimeout(r, 400));
 });
 
 const html = readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
@@ -190,7 +192,8 @@ afterEach(() => {
 // ---------------------------------------------------------------- 操作と観察
 const $ = <T extends HTMLElement>(q: string): T => document.querySelector<T>(q)!;
 const nav = (): HTMLElement => $('#outline');
-const button = (): HTMLButtonElement => $<HTMLButtonElement>('#toggle-outline');
+/** T08 で、ツールバーの「目次」ボタン（#toggle-outline、aria-pressed）を、目次の段の見出し（#outline-header、aria-expanded）に替えた */
+const button = (): HTMLButtonElement => $<HTMLButtonElement>('#outline-header');
 const pane = (): HTMLElement => $('.preview-pane');
 const rows = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('#outline button.outline-row')];
 const rowTexts = (): string[] => rows().map((r) => r.textContent ?? '');
@@ -200,7 +203,7 @@ const stored = (): unknown => {
   return raw === null ? null : (JSON.parse(raw) as unknown);
 };
 /** 目次が出ていることと、ボタン・覚えた値がそろっていること */
-const shownState = (): [boolean, string | null, unknown] => [!nav().hidden, button().getAttribute('aria-pressed'), stored()];
+const shownState = (): [boolean, string | null, unknown] => [!nav().hidden, button().getAttribute('aria-expanded'), stored()];
 const SHOWN: [boolean, string, unknown] = [true, 'true', { visible: true }];
 const HIDDEN: [boolean, string, unknown] = [false, 'false', { visible: false }];
 
@@ -306,7 +309,7 @@ describe('メニュー・キー・ボタンのどれでも出し入れできる�
     outlineKey();
     expect(shownState()).toEqual(HIDDEN);
     expect($('#sidebar').hidden).toBe(true);
-    expect($('#toggle-sidebar').hidden).toBe(true);
+    // T08 で「「一覧」ボタン（#toggle-sidebar）が隠れたまま」の確かめを消した（ボタンそのものが無くなった）
   });
 
   it('ボタン・キー・メニューは同じ状態を切り替える（どの順に使っても、1 回ごとに反対になる）', async () => {
@@ -345,7 +348,7 @@ describe('メニュー・キー・ボタンのどれでも出し入れできる�
     document.body.replaceChildren(...[...doc.body.children].filter((e) => e.tagName !== 'SCRIPT').map((e) => document.importNode(e, true)));
     await start();
     expect(nav().hidden).toBe(false);
-    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
   });
 });
 
@@ -399,7 +402,7 @@ describe('キーの取り違え（§5.4、うまくいかない場合）', () =>
     key({ key: 'o', ctrlKey: true });
     await until(() => h.openDialogs === 1, '「開く」のダイアログ');
     expect(nav().hidden).toBe(true);
-    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
   });
 });
 

@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { EditorView } from 'codemirror';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Command } from '../src/core/commands';
 import type { FolderEntry, FolderInfo, FolderListing } from '../src/ports/folders';
+
+// 編集画面に文字を入れた後の描き直しのタイマーが、画面の環境が片付いた後に動くと「処理されない誤り」
+// （document is not defined など）になることがある。ファイルの最後に、本物の時計で 400 ms 待ってから終える
+// （指示書 §6 T08「一緒に直すテスト」。設計メモ T08）。期待値は変えない。
+const realSetTimeoutForEnd = globalThis.setTimeout;
+afterAll(async () => {
+  await new Promise<void>((resolve) => realSetTimeoutForEnd(resolve, 400));
+});
 
 // 指示書 §5.2（main.ts の節）と §6 T05 の受け入れ条件を、index.html と main.ts を本物のまま動かして確かめる。
 // Tauri に頼る src/platform/ の部品だけを、同じ形の偽物に差し替える（tests/new-save-as-wiring.test.ts と同じやり方）。
@@ -19,11 +27,8 @@ const h = vi.hoisted(() => ({
   openFiles: null as null | ((paths: string[]) => void),
   /** main.ts が onMenuCommand に渡した関数 */
   menu: null as null | ((command: Command) => void),
-  /** onMenuCommand・setFolderMenu を失敗させるか */
+  /** onMenuCommand を失敗させるか（T08 で setFolderMenu を消したので、その偽物と記録も消した） */
   menuFails: false,
-  folderMenuFails: false,
-  /** setFolderMenu に渡された値（呼ばれた順） */
-  folderMenu: [] as boolean[],
   /** 開くダイアログが出た回数と、そこで選ぶもの（null は取り消し。空なら取り消し） */
   openDialogs: 0,
   openPicks: [] as (string | null)[],
@@ -40,10 +45,6 @@ vi.mock('../src/platform/tauri-commands', () => ({
   onMenuCommand: async (handler: (command: Command) => void): Promise<void> => {
     if (h.menuFails) throw new Error('メニューがありません');
     h.menu = handler;
-  },
-  setFolderMenu: async (open: boolean): Promise<void> => {
-    h.folderMenu.push(open);
-    if (h.folderMenuFails) throw new Error('メニューがありません');
   },
 }));
 vi.mock('../src/platform/tauri-window', () => ({
@@ -150,8 +151,6 @@ beforeEach(() => {
   h.openFiles = null;
   h.menu = null;
   h.menuFails = false;
-  h.folderMenuFails = false;
-  h.folderMenu = [];
   h.openDialogs = 0;
   h.openPicks = [];
   h.saveDialogs = [];
@@ -200,6 +199,10 @@ const h1 = (): string => document.querySelector('#preview h1')?.textContent ?? '
 const pressed = (): string | null => $('#toggle-mode').getAttribute('aria-pressed');
 const editorPane = (): HTMLElement => $('#editor');
 const sidebar = (): HTMLElement => $('#sidebar');
+/** 左側全体（T08。toggle-sidebar・Ctrl+B はこれを出し入れする。§5.6） */
+const side = (): HTMLElement => $('#side');
+/** 一覧が見えている（左側が出ていて、#sidebar も出ている） */
+const listShown = (): boolean => !hidden(side()) && !hidden(sidebar());
 const findBar = (): HTMLElement => $('#find-bar');
 const sidebarRows = (): HTMLElement[] => all('#sidebar button');
 
@@ -409,13 +412,14 @@ describe('メニューの操作（§6 T05「メニューから選んでも、キ
     expect(sidebarRows().map((b) => b.textContent)).toContain('a.md');
   });
 
-  it('toggle-sidebar: フォルダを開いた後は、一覧が隠れ、もう一度選ぶと出る（Ctrl+B と同じ）', async () => {
+  // T08 で、隠れたかどうかを見る所を #sidebar から左側全体（#side）に変えた（§5.6）
+  it('toggle-sidebar: フォルダを開いた後は、一覧の出ている左側が隠れ、もう一度選ぶと出る（Ctrl+B と同じ）', async () => {
     await start({ '/d/a.md': '# あ' });
     await openFolderByMenu();
     menu('toggle-sidebar');
-    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(side())).toBe(true);
     menu('toggle-sidebar');
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
   });
 
   it('知らない名前が main.ts に届いても、何も起きず、落ちない（§6 T05「知らない名前のイベントでは何も起きない」）', async () => {
@@ -476,46 +480,31 @@ describe('編集モードの Ctrl+F は、今までどおり CodeMirror に任�
   });
 });
 
-// ================================================================ 「一覧を出す・隠す」が使えるようになる
+// ================================================================ 「サイドバーを出す・隠す」はいつも使える
 
-describe('フォルダを開くと「一覧を出す・隠す」が使えるようになる（§5.2、§6 T05）', () => {
-  it('フォルダを開くまでは setFolderMenu(true) を呼ばない。メニューの toggle-sidebar を選んでも、一覧は出ない', async () => {
+// T08 で書き換えた。前は「フォルダを開くと「一覧を出す・隠す」が使えるようになる（setFolderMenu(true) を呼ぶ）」の 5 件。
+// §5.6 で setFolderMenu を消し、toggle-sidebar はフォルダを開いていなくても動く。setFolderMenu の呼び出しを見る 3 件は消し、
+// 「フォルダを開くまでは一覧が出ない」「取り消したら一覧が出ない」は、左側全体の出し入れと #sidebar を分けて確かめる
+describe('「サイドバーを出す・隠す」は、フォルダを開く前から使える（§5.6、§6 T08）', () => {
+  it('フォルダを開く前でも、メニューの toggle-sidebar で左側が隠れ、もう一度で出る。一覧（#sidebar）は出ない', async () => {
     await start({ '/d/a.md': '# あ' });
-    expect(h.folderMenu).not.toContain(true);
+    expect(hidden(side())).toBe(false);
     menu('toggle-sidebar');
     await settle();
+    expect(hidden(side())).toBe(true);
+    menu('toggle-sidebar');
+    await settle();
+    expect(hidden(side())).toBe(false);
     expect(hidden(sidebar())).toBe(true);
-    expect(hidden($('#toggle-sidebar'))).toBe(true);
-    expect(h.folderMenu).not.toContain(true);
+    expect(document.querySelector('#toggle-sidebar')).toBeNull();
   });
 
-  it('メニューからフォルダを開くと、setFolderMenu(true) を呼ぶ', async () => {
-    await start({ '/d/a.md': '# あ' });
-    await openFolderByMenu();
-    await until(() => h.folderMenu.includes(true), 'setFolderMenu(true) を呼ぶ');
-  });
-
-  it('「フォルダを開く」ボタンで開いても、setFolderMenu(true) を呼ぶ', async () => {
-    await start({ '/d/a.md': '# あ' });
-    h.choosePick = { id: 7, name: 'd' };
-    $('#open-folder').click();
-    await until(() => sidebarRows().length > 0, '一覧が出る');
-    await until(() => h.folderMenu.includes(true), 'setFolderMenu(true) を呼ぶ');
-  });
-
-  it('前のフォルダが戻ったときも、setFolderMenu(true) を呼ぶ', async () => {
-    h.restored = { id: 3, name: 'd' };
-    await start({ '/d/a.md': '# あ' });
-    await until(() => h.folderMenu.includes(true), 'setFolderMenu(true) を呼ぶ');
-  });
-
-  it('フォルダを選ぶのを取り消したら、setFolderMenu(true) を呼ばず、一覧も出ない', async () => {
+  it('フォルダを選ぶのを取り消したら、一覧は出ない', async () => {
     await start({ '/d/a.md': '# あ' });
     h.choosePick = null;
     menu('open-folder');
     await until(() => h.chooseCalls === 1, 'ダイアログが出る');
     await settle();
-    expect(h.folderMenu).not.toContain(true);
     expect(hidden(sidebar())).toBe(true);
   });
 });
@@ -527,14 +516,15 @@ describe('キーとメニューの両方から届いても 1 回だけ（§5.2 c
     freezeClock();
   });
 
-  it('Ctrl+B の後にメニューの toggle-sidebar が届いても、一覧は 1 回だけ切り替わる（開いてすぐ閉じない）', async () => {
+  // T08 で、一覧が隠れたかを見る所を #sidebar から左側全体（#side）に変えた（4 件。§5.6）
+  it('Ctrl+B の後にメニューの toggle-sidebar が届いても、左側は 1 回だけ切り替わる（開いてすぐ閉じない）', async () => {
     await start({ '/d/a.md': '# あ' });
     await openFolderByMenu();
     advance(1000);
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
     key({ key: 'b', ctrlKey: true });
     menu('toggle-sidebar');
-    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(side())).toBe(true);
   });
 
   it('メニューが先、キーが後でも、1 回だけ', async () => {
@@ -543,7 +533,7 @@ describe('キーとメニューの両方から届いても 1 回だけ（§5.2 c
     advance(1000);
     menu('toggle-sidebar');
     key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(side())).toBe(true);
   });
 
   it('300 ms 経った後のメニューは、別の操作として動く', async () => {
@@ -551,10 +541,10 @@ describe('キーとメニューの両方から届いても 1 回だけ（§5.2 c
     await openFolderByMenu();
     advance(1000);
     key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(side())).toBe(true);
     advance(300);
     menu('toggle-sidebar');
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
   });
 
   it('同じ道から続けて届いたものは、間が短くても、それぞれ動く（2 回押せば 2 回）', async () => {
@@ -563,10 +553,23 @@ describe('キーとメニューの両方から届いても 1 回だけ（§5.2 c
     advance(1000);
     menu('toggle-sidebar');
     menu('toggle-sidebar');
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
     key({ key: 'b', ctrlKey: true });
     key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
+  });
+
+  // T08 で足した: フォルダを開いていなくても、1 回のキー操作で 1 回だけ（§6 T08 朝の確認 (5)）
+  it('フォルダを開いていなくても、Ctrl+B とメニューの toggle-sidebar が重なれば 1 回だけ。300 ms 後のメニューは動く', async () => {
+    await start({ '/d/a.md': '# あ' });
+    advance(1000);
+    expect(hidden(side())).toBe(false);
+    key({ key: 'b', ctrlKey: true });
+    menu('toggle-sidebar');
+    expect(hidden(side())).toBe(true);
+    advance(300);
+    menu('toggle-sidebar');
+    expect(hidden(side())).toBe(false);
   });
 
   it('Ctrl+E とメニューの toggle-mode が重なっても、1 回だけ切り替わる（編集モードのまま）', async () => {
@@ -703,29 +706,19 @@ describe('Tauri の呼び出しに失敗しても main.ts は止まらない（�
     expect(unhandled).toEqual([]);
   });
 
-  it('setFolderMenu が失敗しても、一覧は出て、Ctrl+B・メニューで出し入れでき、処理されない失敗も残らない', async () => {
-    h.folderMenuFails = true;
-    await start({ '/d/a.md': '# あ' });
-    await openFolderByMenu();
-    await until(() => h.folderMenu.includes(true), 'setFolderMenu(true) を呼ぶ');
-    await settle();
-    key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(true);
-    await settle();
-    // Ctrl+B の直後は同じ操作のメニューを断るので、時間をおかずに確かめられるのはボタンかキーだけ
-    $('#toggle-sidebar').click();
-    expect(hidden(sidebar())).toBe(false);
-    expect(unhandled).toEqual([]);
-    expect(document.querySelector('.status')?.textContent ?? '').not.toMatch(/フォルダを開けません/);
-  });
-
-  it('前のフォルダが戻ったときに setFolderMenu が失敗しても、一覧は出る', async () => {
-    h.folderMenuFails = true;
+  // T08 で、setFolderMenu が失敗する場合の 2 件を消した（§5.6 で setFolderMenu を消した）。
+  // 代わりに、メニューが使えなくても左側の出し入れと前のフォルダの一覧が動くことを確かめる
+  it('onMenuCommand が失敗しても、前のフォルダの一覧は出て、Ctrl+B で左側を出し入れでき、処理されない失敗も残らない', async () => {
+    h.menuFails = true;
     h.restored = { id: 3, name: 'd' };
     await start({ '/d/a.md': '# あ' });
-    await until(() => h.folderMenu.includes(true), 'setFolderMenu(true) を呼ぶ');
+    await until(() => listShown() && sidebarRows().length > 0, '前のフォルダの一覧が出る');
+    key({ key: 'b', ctrlKey: true });
+    expect(hidden(side())).toBe(true);
+    key({ key: 'b', ctrlKey: true });
+    expect(listShown()).toBe(true);
     await settle();
-    expect(hidden(sidebar())).toBe(false);
     expect(unhandled).toEqual([]);
+    expect(document.querySelector('.status')?.textContent ?? '').not.toMatch(/フォルダを開けません/);
   });
 });

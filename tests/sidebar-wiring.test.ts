@@ -6,7 +6,10 @@ import type { FolderEntry, FolderInfo, FolderListing } from '../src/ports/folder
 // 指示書 §4.5（画面とつなぎ）・H11・H12 と §6 T04 の受け入れ条件を、index.html と main.ts を本物のまま動かして確かめる。
 // Tauri に頼る src/platform/ の部品だけを、src/ports/ と同じ形の偽物に差し替える（tests/tabs-wiring.test.ts と同じやり方）。
 // jsdom の navigator.platform は空なので、main.ts は macOS ではない（Ctrl）として動く。window.innerWidth は 1024。
-// 設計メモ T04「実装の方針」の main.ts の節（幅は #sidebar の style.width に px で入れる、幅の変更は Pointer Events）。
+// 設計メモ T04「実装の方針」の main.ts の節（幅の変更は Pointer Events）。
+// T08 で書き換えた（設計メモ T08「期待値を変えた既存テスト」）: ツールバーの「一覧」ボタンが無くなり、左側全体（#side）を
+// Ctrl+B で出し入れする。フォルダを開いていなくても左側は出る（中身は #folder-empty）。幅は #side の style.width。
+// フォルダの名前は段の見出し（#folder-header）に出し、一覧の中には出さない（§5.6）。確かめる動きは変えていない。
 
 const h = vi.hoisted(() => ({
   files: new Map<string, string>(),
@@ -171,7 +174,14 @@ const all = <T extends HTMLElement>(q: string): T[] => [...document.querySelecto
 const hidden = (el: HTMLElement): boolean => el.hidden === true;
 const sidebar = (): HTMLElement => $('#sidebar');
 const resizer = (): HTMLElement => $('#sidebar-resizer');
-const toggleButton = (): HTMLElement => $('#toggle-sidebar');
+/** 左側全体（T08。前の「一覧」ボタンの代わりに、Ctrl+B でこれを出し入れする） */
+const side = (): HTMLElement => $('#side');
+/** フォルダの段の見出し（T08。フォルダの名前が出る） */
+const folderHeader = (): HTMLElement => $('#folder-header');
+/** フォルダを開いていないときの段の中身（T08） */
+const folderEmpty = (): HTMLElement => $('#folder-empty');
+/** 一覧が見えている（左側が出ていて、#sidebar が出ている） */
+const listShown = (): boolean => !hidden(side()) && !hidden(sidebar());
 const openFolderButton = (): HTMLElement => $('#open-folder');
 const rowButton = (name: string): HTMLElement | undefined => all('#sidebar button').find((b) => b.textContent === name);
 const row = (name: string): HTMLElement => {
@@ -236,13 +246,17 @@ const setWindowWidth = (width: number): void => {
 // ---------------------------------------------------------------- うまくいく場合
 
 describe('起動（§4.5「最初の表示の後に restore」、H11・H12）', () => {
-  it('フォルダを開く前は、「フォルダを開く」だけがあり、「一覧」・一覧・境目は隠れている', async () => {
+  // T08 で書き換えた。前は「「一覧」・一覧・境目は隠れている」。今は左側と境目が出て、一覧の代わりに #folder-empty（§5.6）
+  it('フォルダを開く前は、「フォルダを開く」があり、一覧は隠れている（左側には #folder-empty が出る）', async () => {
     await start();
     await settle();
     expect(hidden(openFolderButton())).toBe(false);
-    expect(hidden(toggleButton())).toBe(true);
+    expect(document.querySelector('#toggle-sidebar')).toBeNull();
     expect(hidden(sidebar())).toBe(true);
-    expect(hidden(resizer())).toBe(true);
+    expect(hidden(folderEmpty())).toBe(false);
+    expect(hidden(side())).toBe(false);
+    expect(hidden(resizer())).toBe(false);
+    expect(folderHeader().textContent).toBe('フォルダが開かれていません');
   });
 
   it('restore は、最初の表示（題名を付ける）の後に、1 回だけ呼ぶ', async () => {
@@ -261,31 +275,33 @@ describe('起動（§4.5「最初の表示の後に restore」、H11・H12）', 
     expect(hidden(sidebar())).toBe(true);
   });
 
-  it('前のフォルダがあれば、一覧に一番上の段が出て、「一覧」ボタンが押された状態で出る', async () => {
+  // T08 で書き換えた。前は「「一覧」ボタンが押された状態」「一覧の頭にフォルダの名前」。今は名前を段の見出しに出す（§5.6）
+  it('前のフォルダがあれば、一覧に一番上の段が出て、フォルダの段の見出しにフォルダの名前が出る', async () => {
     await startWithFolder();
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
     expect(hidden(resizer())).toBe(false);
-    expect(hidden(toggleButton())).toBe(false);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('true');
-    expect((sidebar().textContent ?? '').trimStart().startsWith('d')).toBe(true);
-    expect(all('#sidebar button').map((b) => b.textContent).filter((t) => t !== 'd')).toEqual(['s', 'a.md', 'c.md']);
+    expect(hidden(folderEmpty())).toBe(true);
+    expect(folderHeader().textContent).toBe('d');
+    expect(folderHeader().getAttribute('aria-expanded')).toBe('true');
+    expect(all('#sidebar button').map((b) => b.textContent)).toEqual(['s', 'a.md', 'c.md']);
+    expect(all('#sidebar .folder-name')).toEqual([]);
     expect(h.listed).toEqual([[4, '']]);
   });
 });
 
 describe('フォルダを開く（§4.5、§6 T04「フォルダを開く」で左側に一覧が出る）', () => {
-  it('「フォルダを開く」で選ぶと、一覧・境目・「一覧」ボタンが出る。中身は選んだフォルダのもの', async () => {
+  // T08 で書き換えた。前は「「一覧」ボタンが出る」。今はフォルダの段の見出しに名前が出て、#folder-empty が隠れる
+  it('「フォルダを開く」で選ぶと、一覧・境目が出る。中身は選んだフォルダのもの', async () => {
     await start();
     await settle();
     h.chooseAnswers = [{ id: 9, name: '選んだ' }];
     openFolderButton().click();
     await until(() => rowButton('a.md') !== undefined, '一覧に a.md が出る');
     expect(h.chooseCalls).toBe(1);
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
     expect(hidden(resizer())).toBe(false);
-    expect(hidden(toggleButton())).toBe(false);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('true');
-    expect(sidebar().textContent).toContain('選んだ');
+    expect(hidden(folderEmpty())).toBe(true);
+    expect(folderHeader().textContent).toBe('選んだ');
     expect(h.listed).toEqual([[9, '']]);
   });
 
@@ -293,16 +309,15 @@ describe('フォルダを開く（§4.5、§6 T04「フォルダを開く」で�
     localStorage.setItem('markmaid.sidebar', '{"visible":false,"width":300}');
     h.restore = async () => ({ id: 4, name: 'd' });
     await start();
-    // 隠している間に一覧の行を描いておくかどうかは仕様に無いので、「一覧」ボタンが出るのを待つ（テストレビューの指摘 2）
-    await until(() => !hidden(toggleButton()), '「一覧」ボタンが出る');
+    // 隠している間に一覧の行を描いておくかどうかは仕様に無いので、見出しにフォルダの名前が出るのを待つ（テストレビューの指摘 2）
+    await until(() => folderHeader().textContent === 'd', '見出しにフォルダの名前が出る');
     await settle();
-    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(side())).toBe(true);
     h.chooseAnswers = [{ id: 9, name: '選んだ' }];
     h.tree = { '': [ent('x.md')] };
     openFolderButton().click();
-    await until(() => rowButton('x.md') !== undefined, '一覧に x.md が出る');
-    expect(hidden(sidebar())).toBe(false);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('true');
+    await until(() => rowButton('x.md') !== undefined && listShown(), '一覧に x.md が出る');
+    expect(listShown()).toBe(true);
     expect(stored()).toMatchObject({ visible: true, width: 300 });
   });
 
@@ -360,29 +375,30 @@ describe('ファイルを押す（§4.5「allowFile → tabs.openPaths」、§6 
   });
 });
 
-describe('出す・隠す（§4.5「一覧」ボタンと isSidebarKey、§6 T04 の朝の確認 (2)）', () => {
-  it('「一覧」ボタンで隠し、もう一度押すと出す。aria-pressed と境目も合わせて変わり、覚える', async () => {
+// T08 で書き換えた。「一覧」ボタンが無くなり、Ctrl+B（とメニュー）で左側全体（#side）を出し入れする（§5.6）。
+// 隠れたかどうかは #side の hidden で見る（#sidebar の hidden は、フォルダの段の開閉で決まる）
+describe('出す・隠す（§5.6「toggle-sidebar（Cmd+B・メニュー）」、isSidebarKey）', () => {
+  it('Ctrl+B で左側を隠し、もう一度で出す。境目も合わせて変わり、覚える', async () => {
     await startWithFolder();
-    toggleButton().click();
-    expect(hidden(sidebar())).toBe(true);
+    key({ key: 'b', ctrlKey: true });
+    expect(hidden(side())).toBe(true);
     expect(hidden(resizer())).toBe(true);
-    expect(hidden(toggleButton())).toBe(false);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('false');
     expect(stored()).toEqual({ visible: false, width: 240 });
-    toggleButton().click();
-    expect(hidden(sidebar())).toBe(false);
+    key({ key: 'b', ctrlKey: true });
+    expect(listShown()).toBe(true);
     expect(hidden(resizer())).toBe(false);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('true');
     expect(stored()).toEqual({ visible: true, width: 240 });
   });
 
-  it('Ctrl+B（macOS でないとき）で隠し、もう一度で出す', async () => {
+  it('Ctrl+B（macOS でないとき）で隠し、もう一度で出す。キーの既定の動きは止める', async () => {
     await startWithFolder();
-    key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(true);
+    const e = new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(hidden(side())).toBe(true);
     expect(stored()).toMatchObject({ visible: false });
     key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
     expect(stored()).toMatchObject({ visible: true });
   });
 
@@ -391,21 +407,30 @@ describe('出す・隠す（§4.5「一覧」ボタンと isSidebarKey、§6 T04
     key({ key: 'B', ctrlKey: true, shiftKey: true });
     key({ key: 'b', ctrlKey: true, altKey: true });
     key({ key: 'b', ctrlKey: true, isComposing: true });
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
   });
 
-  it('フォルダを開いていなければ、Ctrl+B でも一覧・「一覧」ボタンを出さない', async () => {
+  // T08 で書き換えた。前は「フォルダを開いていなければ、Ctrl+B でも何もしない」。今はフォルダが無くても左側全体が動く（§5.6）
+  it('フォルダを開いていなくても、Ctrl+B で左側全体が隠れ、もう一度で出る。一覧（#sidebar）は出ない', async () => {
     await start();
     await settle();
+    expect(hidden(side())).toBe(false);
     key({ key: 'b', ctrlKey: true });
     await settle();
-    expect(hidden(sidebar())).toBe(true);
-    expect(hidden(toggleButton())).toBe(true);
+    expect(hidden(side())).toBe(true);
     expect(hidden(resizer())).toBe(true);
+    expect(stored()).toMatchObject({ visible: false });
+    key({ key: 'b', ctrlKey: true });
+    await settle();
+    expect(hidden(side())).toBe(false);
+    expect(hidden(resizer())).toBe(false);
+    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(folderEmpty())).toBe(false);
   });
 
-  it('フォルダを開いていなければ、「一覧」ボタン・Ctrl+B は何もせず、visible も変えない（後で開いたとき出る）', async () => {
-    // 設計メモ T04「解釈したこと」8。restore を待たせておき、フォルダが無い間に押す
+  // T08 で書き換えた。前は「フォルダが無い間の Ctrl+B は何もせず、visible も変えない」。
+  // 今はフォルダが無い間も Ctrl+B が効いて覚え、後で前のフォルダが戻っても、出し入れは変えない（§5.6「起動のときの復元では、出し入れと開閉を変えない」）
+  it('フォルダが無い間の Ctrl+B も効いて覚える。後で前のフォルダが戻っても、出し入れはそのまま', async () => {
     let finish: (info: FolderInfo | null) => void = () => {};
     h.restore = () =>
       new Promise<FolderInfo | null>((resolve) => {
@@ -413,28 +438,27 @@ describe('出す・隠す（§4.5「一覧」ボタンと isSidebarKey、§6 T04
       });
     await start();
     await until(() => h.restoreAt.length > 0, 'restore を呼ぶ');
-    toggleButton().click();
     key({ key: 'b', ctrlKey: true });
-    toggleButton().click();
     key({ key: 'b', ctrlKey: true });
     key({ key: 'b', ctrlKey: true });
     await settle();
-    expect(hidden(sidebar())).toBe(true);
-    expect(hidden(toggleButton())).toBe(true);
-    expect(hidden(resizer())).toBe(true);
-    expect(stored()).toBeNull();
-    // 押した回数は奇数（5 回）なので、visible を反転していれば、前のフォルダは隠れて出る
+    // 3 回（奇数）なので隠れている
+    expect(hidden(side())).toBe(true);
+    expect(stored()).toMatchObject({ visible: false });
     finish({ id: 4, name: 'd' });
-    await until(() => rowButton('a.md') !== undefined, '一覧に a.md が出る');
-    expect(hidden(sidebar())).toBe(false);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('true');
+    await until(() => folderHeader().textContent === 'd', '見出しにフォルダの名前が出る');
+    await settle();
+    expect(hidden(side())).toBe(true);
+    key({ key: 'b', ctrlKey: true });
+    await until(() => rowButton('a.md') !== undefined && listShown(), '一覧に a.md が出る');
   });
 });
 
+// T08 で、幅を見る所を #sidebar から #side の style.width に変えた（§5.6「幅は #side の style.width だけに入れる」）。値は変えていない
 describe('幅（§4.5「#sidebar-resizer を引いて変える」、§6 T04 の朝の確認 (2)）', () => {
   it('既定の幅は 240px', async () => {
     await startWithFolder();
-    expect(sidebar().style.width).toBe('240px');
+    expect(side().style.width).toBe('240px');
   });
 
   it('境目を右へ 90 引くと 330px になり、離すと覚える。離した後に動かしても変わらない', async () => {
@@ -442,20 +466,20 @@ describe('幅（§4.5「#sidebar-resizer を引いて変える」、§6 T04 の�
     pointer('pointerdown', 240);
     pointer('pointermove', 300);
     pointer('pointermove', 330);
-    expect(sidebar().style.width).toBe('330px');
+    expect(side().style.width).toBe('330px');
     pointer('pointerup', 330);
     expect(stored()).toEqual({ visible: true, width: 330 });
     pointer('pointermove', 400);
-    expect(sidebar().style.width).toBe('330px');
+    expect(side().style.width).toBe('330px');
   });
 
   it('引いた幅は範囲に収める（ウィンドウ 1024: 最小 160、最大 480）', async () => {
     await startWithFolder();
     pointer('pointerdown', 240);
     pointer('pointermove', -500);
-    expect(sidebar().style.width).toBe('160px');
+    expect(side().style.width).toBe('160px');
     pointer('pointermove', 5000);
-    expect(sidebar().style.width).toBe('480px');
+    expect(side().style.width).toBe('480px');
     pointer('pointerup', 5000);
     expect(stored()).toEqual({ visible: true, width: 480 });
   });
@@ -463,50 +487,50 @@ describe('幅（§4.5「#sidebar-resizer を引いて変える」、§6 T04 の�
   it('境目を押していないときの pointermove では変わらない', async () => {
     await startWithFolder();
     pointer('pointermove', 400);
-    expect(sidebar().style.width).toBe('240px');
+    expect(side().style.width).toBe('240px');
   });
 });
 
 describe('次に起動したとき（§4.5「localStorage の markmaid.sidebar」、§6 T04「隠した状態と幅…を覚えている」）', () => {
-  it('隠していたら、隠したまま起動する（「一覧」ボタンは出て、押されていない）。押せば出る', async () => {
+  // T08 で書き換えた。前は「「一覧」ボタンは出て、押されていない。押せば出る」。今は Ctrl+B で出す
+  it('隠していたら、隠したまま起動する。Ctrl+B で出せば、覚えた幅で出る', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":false,"width":300}');
     h.restore = async () => ({ id: 4, name: 'd' });
     await start();
-    await until(() => !hidden(toggleButton()), '「一覧」ボタンが出る');
+    await until(() => folderHeader().textContent === 'd', '見出しにフォルダの名前が出る');
     await settle();
-    expect(hidden(sidebar())).toBe(true);
+    expect(hidden(side())).toBe(true);
     expect(hidden(resizer())).toBe(true);
-    expect(toggleButton().getAttribute('aria-pressed')).toBe('false');
-    toggleButton().click();
-    expect(hidden(sidebar())).toBe(false);
+    key({ key: 'b', ctrlKey: true });
+    expect(listShown()).toBe(true);
     await until(() => rowButton('a.md') !== undefined, '一覧に a.md が出る');
-    expect(sidebar().style.width).toBe('300px');
+    expect(side().style.width).toBe('300px');
   });
 
   it('覚えた幅で起動する', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":300}');
     await startWithFolder();
-    expect(sidebar().style.width).toBe('300px');
+    expect(side().style.width).toBe('300px');
   });
 
   it('覚えた幅がウィンドウに対して広すぎれば、収めて出す（ウィンドウ 600: 最大 340）', async () => {
     setWindowWidth(600);
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
     await startWithFolder();
-    expect(sidebar().style.width).toBe('340px');
+    expect(side().style.width).toBe('340px');
   });
 
   it('一覧を出した後にウィンドウを狭くすると（resize）、一覧の幅を新しい最大に収め直す（600: 340、420: 160）', async () => {
     // §4.5 の最大（ウィンドウの幅 − 260）、§6 T04「ウィンドウを最小にしてもはみ出さない」（テストレビューの指摘 3）
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
     await startWithFolder();
-    expect(sidebar().style.width).toBe('400px');
+    expect(side().style.width).toBe('400px');
     setWindowWidth(600);
     window.dispatchEvent(new Event('resize'));
-    await until(() => sidebar().style.width === '340px', 'ウィンドウ 600 で 340px');
+    await until(() => side().style.width === '340px', 'ウィンドウ 600 で 340px');
     setWindowWidth(420);
     window.dispatchEvent(new Event('resize'));
-    await until(() => sidebar().style.width === '160px', 'ウィンドウ 420 で 160px');
+    await until(() => side().style.width === '160px', 'ウィンドウ 420 で 160px');
   });
 });
 
@@ -530,13 +554,13 @@ describe('ウィンドウに戻ったとき（§4.5「focus で refresh」、§6
 // ---------------------------------------------------------------- うまくいかない場合
 
 describe('前のフォルダが無いとき（§6 T04「一覧を出さずに起動する」）', () => {
-  it('restore が null なら、一覧も「一覧」ボタンも出さず、知らせない。ファイルは開ける', async () => {
+  // T08 で、「一覧」ボタン・境目が隠れていることの確かめを、#folder-empty が出ていることに変えた
+  it('restore が null なら、一覧を出さず（#folder-empty が出る）、知らせない。ファイルは開ける', async () => {
     await start();
     await until(() => h.restoreAt.length > 0, 'restore を呼ぶ');
     await settle();
     expect(hidden(sidebar())).toBe(true);
-    expect(hidden(toggleButton())).toBe(true);
-    expect(hidden(resizer())).toBe(true);
+    expect(hidden(folderEmpty())).toBe(false);
     expect(h.listed).toEqual([]);
     expect(h.notified).toEqual([]);
     h.openFiles!(['/d/a.md']);
@@ -551,7 +575,7 @@ describe('前のフォルダが無いとき（§6 T04「一覧を出さずに起
     await until(() => h.restoreAt.length > 0, 'restore を呼ぶ');
     await settle();
     expect(hidden(sidebar())).toBe(true);
-    expect(hidden(toggleButton())).toBe(true);
+    expect(hidden(folderEmpty())).toBe(false);
     h.openFiles!(['/d/a.md']);
     await until(() => h1() === 'あ', 'a を出す');
     h.chooseAnswers = [{ id: 9, name: '選んだ' }];
@@ -569,7 +593,8 @@ describe('選ぶのを取り消したとき・選べなかったとき（§4.2�
     await until(() => h.chooseCalls === 1, 'choose を呼ぶ');
     await settle();
     expect(hidden(sidebar())).toBe(true);
-    expect(hidden(toggleButton())).toBe(true);
+    expect(hidden(folderEmpty())).toBe(false);
+    expect(folderHeader().textContent).toBe('フォルダが開かれていません');
   });
 
   it('開いているときに取り消すと、今の一覧のまま', async () => {
@@ -580,9 +605,9 @@ describe('選ぶのを取り消したとき・選べなかったとき（§4.2�
     openFolderButton().click();
     await until(() => h.chooseCalls === 1, 'choose を呼ぶ');
     await settle();
-    expect(hidden(sidebar())).toBe(false);
+    expect(listShown()).toBe(true);
     expect(rowButton('b.md')).toBeDefined();
-    expect(sidebar().textContent).toContain('d');
+    expect(folderHeader().textContent).toBe('d');
   });
 
   it('選べなかった（失敗）ときは知らせ、今の一覧のまま', async () => {
@@ -635,9 +660,9 @@ describe('覚えた値が壊れている・覚えられないとき（§4.5、§
   it('壊れた値なら、既定の値（出す・240px）で動く', async () => {
     localStorage.setItem('markmaid.sidebar', '{');
     await startWithFolder();
-    expect(hidden(sidebar())).toBe(false);
-    expect(sidebar().style.width).toBe('240px');
-    toggleButton().click();
+    expect(listShown()).toBe(true);
+    expect(side().style.width).toBe('240px');
+    key({ key: 'b', ctrlKey: true });
     expect(stored()).toEqual({ visible: false, width: 240 });
   });
 
@@ -645,7 +670,7 @@ describe('覚えた値が壊れている・覚えられないとき（§4.5、§
     localStorage.setItem('markmaid.sidebar', '{"visible":"no","width":300}');
     await startWithFolder();
     expect(hidden(sidebar())).toBe(false);
-    expect(sidebar().style.width).toBe('300px');
+    expect(side().style.width).toBe('300px');
   });
 
   it('localStorage を読めなくても、既定の値で動く', async () => {
@@ -654,7 +679,7 @@ describe('覚えた値が壊れている・覚えられないとき（§4.5、§
     });
     await startWithFolder();
     expect(hidden(sidebar())).toBe(false);
-    expect(sidebar().style.width).toBe('240px');
+    expect(side().style.width).toBe('240px');
   });
 
   it('localStorage に書けなくても、出し入れと幅の変更はできる', async () => {
@@ -662,14 +687,14 @@ describe('覚えた値が壊れている・覚えられないとき（§4.5、§
       throw new Error('いっぱいです');
     });
     await startWithFolder();
-    toggleButton().click();
-    expect(hidden(sidebar())).toBe(true);
     key({ key: 'b', ctrlKey: true });
-    expect(hidden(sidebar())).toBe(false);
+    expect(hidden(side())).toBe(true);
+    key({ key: 'b', ctrlKey: true });
+    expect(listShown()).toBe(true);
     pointer('pointerdown', 240);
     pointer('pointermove', 300);
     pointer('pointerup', 300);
-    expect(sidebar().style.width).toBe('300px');
+    expect(side().style.width).toBe('300px');
   });
 });
 
@@ -681,6 +706,9 @@ describe('名前の中の HTML（H3、§6 T04「フォルダ名・ファイル�
     await start();
     await until(() => rowButton('<b>太</b>.md') !== undefined, '一覧に出る');
     expect(sidebar().querySelector('img, b')).toBeNull();
-    expect(sidebar().textContent).toContain('<img src=x>');
+    // T08 で、フォルダの名前を見る所を一覧の中から段の見出しに変えた（§5.6）
+    expect(folderHeader().querySelector('img, b')).toBeNull();
+    expect(folderHeader().textContent).toBe('<img src=x>');
+    expect(folderHeader().title).toBe('<img src=x>');
   });
 });

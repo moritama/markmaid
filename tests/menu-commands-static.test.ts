@@ -22,10 +22,11 @@ const source = (): string => {
 };
 
 describe('src/platform/tauri-commands.ts（§5.2）', () => {
-  it('onMenuCommand と setFolderMenu を export する', () => {
+  // T08 で書き換えた。前は「onMenuCommand と setFolderMenu を export する」（§5.6「setFolderMenu…を消す」）
+  it('onMenuCommand を export する。setFolderMenu・set_folder_menu は無い', () => {
     const src = source();
     expect(src).toMatch(/export\s+(?:async\s+function\s+onMenuCommand|function\s+onMenuCommand|const\s+onMenuCommand)\b/);
-    expect(src).toMatch(/export\s+(?:async\s+function\s+setFolderMenu|function\s+setFolderMenu|const\s+setFolderMenu)\b/);
+    expect(src).not.toMatch(/\bsetFolderMenu\b|set_folder_menu/);
   });
 
   it('onMenuCommand は、Tauri のイベント markmaid://menu を listen し、isCommand で知らない名前を捨てる', () => {
@@ -38,12 +39,7 @@ describe('src/platform/tauri-commands.ts（§5.2）', () => {
     expect(src).toMatch(/\.payload\b/);
   });
 
-  it('setFolderMenu は、コマンド set_folder_menu を { open } で呼ぶ', () => {
-    const src = source();
-    expect(src).toMatch(/import\s*\{[^}]*\binvoke\b[^}]*\}\s*from\s*['"]@tauri-apps\/api\/core['"]/);
-    expect(src).toMatch(/\binvoke\s*(?:<[^>]*>)?\s*\(/);
-    // コマンドの名前と引数は tests/menu-commands-platform.test.ts で動かして確かめる（定数・{ open: x } でもよい）
-  });
+  // T08 で「setFolderMenu は、コマンド set_folder_menu を { open } で呼ぶ」を消した（関数そのものを消すため）
 
   it('自動の送信や外との通信をしない（fetch・WebSocket・XMLHttpRequest を使わない。H13）', () => {
     expect(source()).not.toMatch(/\bfetch\s*\(|WebSocket|XMLHttpRequest|sendBeacon/);
@@ -67,12 +63,13 @@ describe('今あるファイルには足さない（§2「今あるテストを�
 describe('main.ts のつなぎ（§5.2「キー・メニューのどちらも同じ関数で行う」）', () => {
   const main = (): string => stripTsComments(read('src', 'main.ts'));
 
-  it('onMenuCommand・setFolderMenu を ./platform/tauri-commands から、createCommandGate を ./core/commands から使う', () => {
+  // T08 で書き換えた。前は setFolderMenu も使うことを見ていた（§5.6 で消す）
+  it('onMenuCommand を ./platform/tauri-commands から、createCommandGate を ./core/commands から使う。setFolderMenu は使わない', () => {
     const src = main();
     expect(src).toMatch(/from\s*['"]\.\/platform\/tauri-commands['"]/);
     expect(src).toMatch(/from\s*['"]\.\/core\/commands['"]/);
     expect(src).toMatch(/\bonMenuCommand\s*\(/);
-    expect(src).toMatch(/\bsetFolderMenu\s*\(/);
+    expect(src).not.toMatch(/\bsetFolderMenu\b/);
     expect(src).toMatch(/\bcreateCommandGate\s*\(/);
   });
 

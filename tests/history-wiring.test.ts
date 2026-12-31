@@ -65,7 +65,7 @@ describe('main.rs のコマンド（§3.2）', () => {
         'restore_folder',
         'list_folder',
         'allow_folder_file',
-        'set_folder_menu',
+        // T08 で set_folder_menu を消した（§5.6「使わなくなる set_folder_menu…を消す」。設計メモ T08）
       ]),
     );
   });

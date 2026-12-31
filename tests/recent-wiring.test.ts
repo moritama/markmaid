@@ -231,7 +231,13 @@ const pressedName = (): string | undefined =>
     .trim();
 const h1 = (): string => document.querySelector('#preview h1')?.textContent ?? '';
 const sidebar = (): HTMLElement => $('#sidebar');
-const sidebarText = (): string => sidebar().textContent ?? '';
+// T08 で、フォルダの名前は一覧の中ではなく段の見出し（#folder-header）に出る。一覧は、左側全体（#side）と #sidebar の
+// 両方が出ているときに見える（§5.6。設計メモ T08「期待値を変えた既存テスト」）
+const sidebarText = (): string => `${$('#folder-header').textContent ?? ''}\n${sidebar().textContent ?? ''}`;
+const listShown = (): boolean => $('#side').hidden !== true && sidebar().hidden !== true;
+const ctrlB = (): void => {
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true }));
+};
 
 const flush = async (): Promise<void> => {
   if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
@@ -396,10 +402,10 @@ describe('最近使ったフォルダ: onFolder で一覧が替わり、タブ�
     h.restore = async () => ({ paths: [A, B], active: A, missing: 0 });
     await start();
     await until(() => names().length === 2 && h1() === 'あ' && h.listed.some((l) => l.id === 1), 'タブとフォルダを戻す');
-    expect(sidebar().hidden).toBe(true);
+    expect(listShown()).toBe(false);
     h.take = async () => TWO;
     h.onFolder!();
-    await until(() => !sidebar().hidden && sidebarText().includes(TWO.name), '一覧が出て、選んだフォルダに替わる');
+    await until(() => listShown() && sidebarText().includes(TWO.name), '一覧が出て、選んだフォルダに替わる');
     expect(sidebarText()).not.toContain(ONE.name);
     expect(h.listed.at(-1)).toEqual({ id: 2, relative: '' });
     // 画面からパスを渡さない（引数の無いコマンド）
@@ -415,8 +421,9 @@ describe('最近使ったフォルダ: onFolder で一覧が替わり、タブ�
     await start();
     h.take = async () => TWO;
     h.onFolder!();
-    await until(() => !sidebar().hidden && sidebarText().includes(TWO.name), '一覧が出る');
-    expect($('#toggle-sidebar').hidden).toBe(false);
+    await until(() => listShown() && sidebarText().includes(TWO.name), '一覧が出る');
+    // T08 で「「一覧」ボタンが出る」を、#folder-empty が隠れることに替えた（ボタンが無くなった）
+    expect($('#folder-empty').hidden).toBe(true);
   });
 
   it('続けて 2 回届き、先の答えが後に来ても、後に届いたフォルダになる', async () => {
@@ -446,10 +453,11 @@ describe('最近使ったフォルダ: 受け取れなければ変えない（§
     h.onFolder!();
     await until(() => h.takeCalls.length === 1, '受け取りに行く');
     await settle();
-    expect(sidebar().hidden).toBe(true);
+    expect(listShown()).toBe(false);
     expect(h.listed.length).toBe(listedBefore);
-    $('#toggle-sidebar').click();
-    await until(() => !sidebar().hidden, '一覧を出す');
+    // T08 で、「一覧」ボタンの代わりに Ctrl+B で出す
+    ctrlB();
+    await until(() => listShown(), '一覧を出す');
     expect(sidebarText()).toContain(ONE.name);
     expect(names()).toEqual(['a.md']);
     expect(unhandled).toEqual([]);

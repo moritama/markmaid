@@ -776,12 +776,42 @@ describe('README:「できないこと」を、この版に合わせる（§6 T0
     ['目次の折りたたみ', /目次/, /折りたた|折り畳/],
     ['目次の並べ替え', /目次/, /並べ替え/],
     ['目次の文書への書き込み', /目次/, /書き込|書き出|挿入|差し込/],
-    ['一覧と目次の高さの割合を変えること', /一覧|目次/, /高さ|割合|比率/],
+    // T08 で「一覧と目次の高さの割合を変えること」を外した（境目で変えられるようになった。§6 T08「README」）
   ])('「できないこと」に、%s が同じ行に書いてある', (_name, a, b) => {
     expect(cannotPart().some((l) => a.test(l) && b.test(l))).toBe(true);
   });
 
   it('「できないこと」に自動保存が残っている（H16）', () => {
     expect(cannotPart().some((l) => /自動保存/.test(l))).toBe(true);
+  });
+});
+
+// T08 で足した（指示書 §6 T08「README」）。言い回しは決めず、同じ行に要る言葉があることを見る
+describe('README: 左側の段（§5.6、§6 T08）', () => {
+  it('段の見出しで開け閉めできることが、同じ行に書いてある（「段」「見出し」と、畳む・閉じる・開け閉め）', () => {
+    expect(proseOutsideCannot().some((l) => /段/.test(l) && /見出し/.test(l) && /畳|折りたた|折り畳|閉/.test(l))).toBe(true);
+  });
+
+  it('段の境目で高さを変えられることが、同じ行に書いてある', () => {
+    expect(proseOutsideCannot().some((l) => /境目/.test(l) && /高さ/.test(l))).toBe(true);
+  });
+
+  it('Cmd+B / Ctrl+B と「表示」メニューで、左側全体を出し入れできることが、同じ行に書いてある', () => {
+    expect(
+      proseOutsideCannot().some(
+        (l) => macKey('B').test(l) && ctrlKey('B').test(l) && /表示/.test(l) && /メニュー/.test(l) && /左側|サイドバー/.test(l),
+      ),
+    ).toBe(true);
+  });
+
+  it('ツールバーの「一覧」「目次」ボタンの説明と、高さの割合を変えられないという文が無い', () => {
+    expect(readme()).not.toMatch(/「一覧」ボタン|「目次」ボタン/);
+    expect(lines().filter((l) => /高さ|割合|比率/.test(l) && /変えられません|変更できません|できません/.test(l))).toEqual([]);
+  });
+
+  it('キーの表の Cmd+B / Ctrl+B の行の名前に「一覧」が残っている（例: 「サイドバー（一覧と目次）を出す・隠す」）', () => {
+    const rows = keyRows().filter((r) => macKey('B').test(r.mac) && ctrlKey('B').test(r.win));
+    expect(rows.length, 'Cmd+B / Ctrl+B の行が無い').toBeGreaterThan(0);
+    expect(rows.every((r) => /一覧/.test(r.label))).toBe(true);
   });
 });

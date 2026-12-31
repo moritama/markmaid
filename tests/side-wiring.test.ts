@@ -4,13 +4,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // 指示書 §5.5（置き場所：左側の二段）と §6 T07 の受け入れ条件のうち、画面全体で確かめられるものを、
 // index.html と main.ts を本物のまま動かして確かめる。
-// - 一覧（#sidebar）と目次（#outline）は左側の #side の中で、ボタンで別々に出し入れする
-// - 幅は両方の style.width に同じ clampSidebarWidth(覚えた幅, window.innerWidth) の px。覚える場所は markmaid.sidebar
-// - 境目（#sidebar-resizer）は、どちらかが出ていれば出し、両方隠れていれば隠す
-// - フォルダを開いていなくても、目次だけを出し、境目で幅を変え、ウィンドウの幅に合わせられる
-// - 目次は本文に重ねない（data-overlay も位置の指定も付けない）
-// 二段の高さ・それぞれの中だけのスクロールは、jsdom に大きさが無いので tests/side-static.test.ts で CSS の文字を見て、
-// 見た目は目視（設計メモ T07「目視確認」）。
+// T08 で書き換えた（設計メモ T08「期待値を変えた既存テスト」）。§5.6 が T07 の形より優先する（§1）:
+// - ツールバーの「一覧」「目次」のボタンは無い。段の見出し（#folder-header・#outline-header）で段を開閉し、
+//   左側全体（#side）は Ctrl+B・メニューで出し入れする
+// - 幅は #side の style.width だけに入れる（#sidebar・#outline の style.width は使わない）。値の計算・覚える場所は今のまま
+// - 境目（#sidebar-resizer）は #side と同じに出る・隠れる
+// 残した T07 の動き: 二段が #side の中に並ぶ、片方だけにできる、幅がウィンドウに合う、境目を引いて幅が変わり次の起動でも同じ、
+// フォルダを開いていなくても目次を出して幅を変えられる、狭いウィンドウでも本文に重ならない。
+// T08 で足した段の動き（見出し・高さの境目・覚え方）は tests/side-sections-wiring.test.ts。
 // Tauri に頼る src/platform/ の部品は、src/ports/ と同じ形の偽物に差し替える（tests/outline-wiring.test.ts と同じやり方）。
 // 幅の期待値は clampSidebarWidth の式: min(max(160, min(480, ウィンドウ − 260)), max(160, 覚えた幅))。
 //   1200 → 上限 480、600 → 340、420 → max(160, 160) = 160
@@ -57,7 +58,6 @@ vi.mock('../src/platform/tauri-commands', () => ({
   onMenuCommand: async (handler: (command: string) => void) => {
     h.menu = handler;
   },
-  setFolderMenu: async () => {},
 }));
 vi.mock('../src/platform/tauri-folders', () => ({
   tauriFolders: {
@@ -191,10 +191,15 @@ const resizer = (): HTMLElement => $('#sidebar-resizer');
 const side = (): HTMLElement => $('#side');
 /** HTMLElement.hidden の型は boolean | 'until-found' なので、boolean にそろえる */
 const isShown = (el: HTMLElement): boolean => el.hidden !== true;
-/** [一覧, 目次, 境目] が出ているか */
-const shown = (): boolean[] => [sidebar(), outline(), resizer()].map(isShown);
-/** [一覧, 目次] の style.width */
-const widths = (): string[] => [sidebar().style.width, outline().style.width];
+/** 左側が出ていて、その中の el も出ている */
+const visible = (el: HTMLElement): boolean => isShown(side()) && isShown(el);
+/** [一覧, 目次, 境目] が見えているか */
+const shown = (): boolean[] => [visible(sidebar()), visible(outline()), isShown(resizer())];
+/** 左側の幅（#side の style.width）。#sidebar・#outline には幅を入れない（§5.6）ことも確かめる */
+const width = (): string => {
+  expect([sidebar().style.width, outline().style.width], '#sidebar・#outline の style.width').toEqual(['', '']);
+  return side().style.width;
+};
 const storedSidebar = (): unknown => {
   const raw = localStorage.getItem('markmaid.sidebar');
   return raw === null ? null : (JSON.parse(raw) as unknown);
@@ -222,8 +227,10 @@ const resize = (w: number): void => {
 const ctrlB = (): void => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true }));
 };
-const clickOutline = (): void => $('#toggle-outline').click();
-const clickSidebar = (): void => $('#toggle-sidebar').click();
+/** 前の「目次」ボタンの代わりに、目次の段の見出しを押す（左側が出ていれば、同じく目次が出る・隠れる） */
+const clickOutline = (): void => $('#outline-header').click();
+/** 前の「一覧」ボタンの代わりに、フォルダの段の見出しを押す（一覧の段が畳まれる・開く） */
+const clickFolder = (): void => $('#folder-header').click();
 
 const flush = async (): Promise<void> => {
   await realSleep(1);
@@ -254,7 +261,7 @@ const start = async (): Promise<void> => {
 const startWithFolder = async (): Promise<void> => {
   h.restoreFolder = () => Promise.resolve(FOLDER);
   await start();
-  await until(() => !$('#toggle-sidebar').hidden, '「一覧」のボタンが出る');
+  await until(() => $('#folder-header').textContent === FOLDER.name, 'フォルダの段の見出しに名前が出る');
   await settle();
 };
 const restart = async (): Promise<void> => {
@@ -266,38 +273,39 @@ const restart = async (): Promise<void> => {
 
 // ================================================================ うまくいく場合
 describe('一覧と目次を両方出すと、左側に上下の二段で並ぶ（§5.5、§6 T07 うまくいく場合）', () => {
-  it('両方出すと、どちらも #side の中に出て、境目も出る。幅は両方とも覚えた幅（300px）', async () => {
+  it('両方開くと、どちらも #side の中に出て、境目も出る。幅は #side に覚えた幅（300px）', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":300}');
     await startWithFolder();
     expect(shown()).toEqual([true, false, true]);
     clickOutline();
     await settle();
     expect(shown()).toEqual([true, true, true]);
-    expect(sidebar().parentElement).toBe(side());
-    expect(outline().parentElement).toBe(side());
-    expect(widths()).toEqual(['300px', '300px']);
-    // 「目次」の文字は CSS の ::before。#outline の中は T04 の行（button.outline-row）だけで、ほかの要素を足さない
+    expect(side().contains(sidebar())).toBe(true);
+    expect(side().contains(outline())).toBe(true);
+    expect(width()).toBe('300px');
+    // 「目次」の文字は段の見出し（#outline-header）。#outline の中は T04 の行（button.outline-row）だけで、ほかの要素を足さない
     expect([...outline().children].map((e) => `${e.tagName}.${e.className}`)).toEqual(['BUTTON.outline-row', 'BUTTON.outline-row']);
     expect(outline().textContent).not.toContain('目次');
     expect(problems).toEqual([]);
   });
 
-  it('両方出ているときにウィンドウの幅を変えると、一覧と目次の幅が一緒に収め直される（覚えた幅 400: 600 → 340、420 → 160、1200 → 400）', async () => {
+  it('両方出ているときにウィンドウの幅を変えると、左側の幅が収め直される（覚えた幅 400: 600 → 340、420 → 160、1200 → 400）', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
     expect(shown()).toEqual([true, true, true]);
-    expect(widths()).toEqual(['400px', '400px']);
+    expect(width()).toBe('400px');
     resize(600);
-    await until(() => widths().join() === '340px,340px', 'ウィンドウ 600 で両方 340px');
+    await until(() => side().style.width === '340px', 'ウィンドウ 600 で 340px');
     resize(420);
-    await until(() => widths().join() === '160px,160px', 'ウィンドウ 420 で両方 160px');
+    await until(() => side().style.width === '160px', 'ウィンドウ 420 で 160px');
     resize(1200);
-    await until(() => widths().join() === '400px,400px', 'ウィンドウ 1200 で両方 400px に戻る');
+    await until(() => side().style.width === '400px', 'ウィンドウ 1200 で 400px に戻る');
+    expect(width()).toBe('400px');
     expect(problems).toEqual([]);
   });
 
-  it('片方だけにできる: 目次を隠すと一覧だけ、目次を出して一覧を隠すと目次だけ。どちらも境目は出たまま', async () => {
+  it('片方だけにできる: 目次の段を畳むと一覧だけ、目次を開いて一覧の段を畳むと目次だけ。どちらも境目は出たまま', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":300}');
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
@@ -307,48 +315,48 @@ describe('一覧と目次を両方出すと、左側に上下の二段で並ぶ�
     expect(shown()).toEqual([true, false, true]);
     clickOutline();
     await settle();
-    clickSidebar();
+    clickFolder();
     await settle();
     expect(shown()).toEqual([false, true, true]);
-    expect(outline().style.width).toBe('300px');
+    expect(width()).toBe('300px');
     expect(problems).toEqual([]);
   });
 
-  it('境目を引くと、引いている途中で両方の幅が一緒に変わる。離すと覚え、次の起動でも両方その幅', async () => {
+  it('境目を引くと、引いている途中で左側の幅が変わる。離すと覚え、次の起動でも同じ幅', async () => {
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
-    expect(widths()).toEqual(['240px', '240px']);
+    expect(width()).toBe('240px');
     pointer('pointerdown', 240);
     pointer('pointermove', 300);
     // 離すのを待たない
-    expect(widths()).toEqual(['300px', '300px']);
+    expect(width()).toBe('300px');
     pointer('pointermove', 330);
-    expect(widths()).toEqual(['330px', '330px']);
+    expect(width()).toBe('330px');
     pointer('pointerup', 330);
     expect(storedSidebar()).toEqual({ visible: true, width: 330 });
 
     h.restoreFolder = () => Promise.resolve(FOLDER);
     await restart();
-    await until(() => isShown(sidebar()), '次の起動で一覧が出る');
+    await until(() => visible(sidebar()), '次の起動で一覧が出る');
     await settle();
     expect(shown()).toEqual([true, true, true]);
-    expect(widths()).toEqual(['330px', '330px']);
+    expect(width()).toBe('330px');
     expect(problems).toEqual([]);
   });
 
-  it('引いた幅は範囲に収める（ウィンドウ 1200: 最小 160、最大 480）。両方同じ値になる', async () => {
+  it('引いた幅は範囲に収める（ウィンドウ 1200: 最小 160、最大 480）', async () => {
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
     pointer('pointerdown', 240);
     pointer('pointermove', -500);
-    expect(widths()).toEqual(['160px', '160px']);
+    expect(width()).toBe('160px');
     pointer('pointermove', 5000);
-    expect(widths()).toEqual(['480px', '480px']);
+    expect(width()).toBe('480px');
     pointer('pointerup', 5000);
     expect(storedSidebar()).toEqual({ visible: true, width: 480 });
   });
 
-  it('順番を入れ替えても同じ: 目次が先に出ていて、前のフォルダの復元が後で終わっても、一覧は目次と同じ幅で出る', async () => {
+  it('順番を入れ替えても同じ: 目次が先に出ていて、前のフォルダの復元が後で終わっても、一覧は同じ幅の左側に出る', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":300}');
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     let finish: (folder: { id: number; name: string }) => void = () => {};
@@ -357,173 +365,157 @@ describe('一覧と目次を両方出すと、左側に上下の二段で並ぶ�
         finish = resolve;
       });
     await start();
-    // まだフォルダが無い: 目次だけ
+    // まだフォルダが無い: 一覧は出ず、目次は出る
     expect(shown()).toEqual([false, true, true]);
-    expect(outline().style.width).toBe('300px');
+    expect(width()).toBe('300px');
     finish(FOLDER);
-    await until(() => isShown(sidebar()), '一覧が出る');
+    await until(() => visible(sidebar()), '一覧が出る');
     await settle();
     expect(shown()).toEqual([true, true, true]);
-    expect(widths()).toEqual(['300px', '300px']);
+    expect(width()).toBe('300px');
     expect(problems).toEqual([]);
   });
 });
 
 // ================================================================ うまくいかない場合
-describe('フォルダを開いていないとき（§5.5「フォルダを開いていなくても」、§6 T07 うまくいかない場合）', () => {
-  it('目次だけを出せる。一覧と「一覧」のボタンは隠れたまま、境目は出て、幅は覚えた幅', async () => {
+describe('フォルダを開いていないとき（§5.5・§5.6「フォルダを開いていなくても」、§6 T07・T08 うまくいかない場合）', () => {
+  it('目次を出せる。一覧は隠れたまま、境目は出て、幅は覚えた幅', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":300}');
     await start();
-    expect(shown()).toEqual([false, false, false]);
+    expect(shown()).toEqual([false, false, true]);
     clickOutline();
     await settle();
     expect(shown()).toEqual([false, true, true]);
-    expect($('#toggle-sidebar').hidden).toBe(true);
-    expect(outline().style.width).toBe('300px');
+    expect(document.querySelector('#toggle-sidebar, #toggle-outline')).toBeNull();
+    expect(width()).toBe('300px');
     expect(problems).toEqual([]);
   });
 
-  it('境目を引いて目次の幅を変えられる。覚えるのは markmaid.sidebar の幅だけ（一覧を出すかどうかは変えない）。次の起動でもその幅', async () => {
-    localStorage.setItem('markmaid.sidebar', '{"visible":false,"width":240}');
+  it('境目を引いて幅を変えられる。覚えるのは markmaid.sidebar の幅（出し入れは変えない）。次の起動でもその幅', async () => {
+    localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":240}');
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await start();
     expect(shown()).toEqual([false, true, true]);
-    expect(outline().style.width).toBe('240px');
+    expect(width()).toBe('240px');
     pointer('pointerdown', 240);
     pointer('pointermove', 320);
-    expect(outline().style.width).toBe('320px');
+    expect(width()).toBe('320px');
     pointer('pointerup', 320);
-    expect(storedSidebar()).toEqual({ visible: false, width: 320 });
+    expect(storedSidebar()).toEqual({ visible: true, width: 320 });
 
     await restart();
     expect(shown()).toEqual([false, true, true]);
-    expect(outline().style.width).toBe('320px');
+    expect(width()).toBe('320px');
     expect(problems).toEqual([]);
   });
 
-  it('ウィンドウの幅に合わせて目次の幅を収め直す（覚えた幅 400: 1200 → 400、600 → 340、420 → 160、1200 → 400）', async () => {
+  it('ウィンドウの幅に合わせて左側の幅を収め直す（覚えた幅 400: 1200 → 400、600 → 340、420 → 160、1200 → 400）', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await start();
-    expect(outline().style.width).toBe('400px');
+    expect(width()).toBe('400px');
     resize(600);
-    await until(() => outline().style.width === '340px', 'ウィンドウ 600 で 340px');
+    await until(() => side().style.width === '340px', 'ウィンドウ 600 で 340px');
     resize(420);
-    await until(() => outline().style.width === '160px', 'ウィンドウ 420 で 160px');
+    await until(() => side().style.width === '160px', 'ウィンドウ 420 で 160px');
     resize(1200);
-    await until(() => outline().style.width === '400px', 'ウィンドウ 1200 で 400px に戻る');
+    await until(() => side().style.width === '400px', 'ウィンドウ 1200 で 400px に戻る');
     expect(problems).toEqual([]);
   });
 
-  it('目次を隠している間にウィンドウを狭くしてから出しても、出したときのウィンドウの幅に合う（600 → 340px）', async () => {
+  // T08 で書き換えた。前は「目次を隠している間に狭くしてから出す」。今は左側全体を Ctrl+B で隠している間に狭くする
+  it('左側を隠している間にウィンドウを狭くしてから出しても、出したときのウィンドウの幅に合う（600 → 340px）', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":400}');
     await start();
+    ctrlB();
+    await settle();
+    expect(isShown(side())).toBe(false);
     resize(600);
     await settle();
-    clickOutline();
+    ctrlB();
     await settle();
-    expect(isShown(outline())).toBe(true);
-    expect(outline().style.width).toBe('340px');
+    expect(isShown(side())).toBe(true);
+    expect(width()).toBe('340px');
   });
 
-  it('狭いウィンドウ（420）で出した状態で起動しても、目次の幅は 160px', async () => {
+  it('狭いウィンドウ（420）で目次を開いた状態で起動しても、左側の幅は 160px', async () => {
     setWidth(420);
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await start();
     expect(shown()).toEqual([false, true, true]);
-    expect(outline().style.width).toBe('160px');
+    expect(width()).toBe('160px');
   });
 });
 
-describe('両方隠すと、境目も左側の余白も残らない（§5.5、§6 T07 うまくいかない場合）', () => {
-  it('目次 → 一覧の順に隠すと、境目も隠れ、#side には hidden も幅も付かない', async () => {
+// T08 で書き換えた。前は「一覧も目次も隠すと、境目も左側の余白も残らない」（ボタンで両方を隠す）。
+// 今は段を両方畳むと見出しの 2 行が残り（tests/side-sections-wiring.test.ts）、左側全体を消すのは Ctrl+B・メニュー（§5.6）
+describe('左側全体を隠すと、境目も左側も残らない（§5.6「#sidebar-resizer.hidden は #side.hidden と同じ」）', () => {
+  it('両方の段が開いているときに Ctrl+B で隠すと、#side と境目が隠れる。もう一度で、同じ段の形で出る', async () => {
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
     expect(shown()).toEqual([true, true, true]);
-    clickOutline();
+    ctrlB();
     await settle();
-    expect(shown()).toEqual([true, false, true]);
-    clickSidebar();
-    await settle();
+    expect([isShown(side()), isShown(resizer())]).toEqual([false, false]);
     expect(shown()).toEqual([false, false, false]);
-    expect(side().hidden).toBe(false);
-    expect(side().style.width).toBe('');
+    ctrlB();
+    await settle();
+    expect(shown()).toEqual([true, true, true]);
     expect(problems).toEqual([]);
   });
 
-  it('一覧 → 目次の順に隠しても、同じ', async () => {
-    localStorage.setItem('markmaid.outline', '{"visible":true}');
-    await startWithFolder();
-    clickSidebar();
-    await settle();
-    expect(shown()).toEqual([false, true, true]);
-    clickOutline();
-    await settle();
-    expect(shown()).toEqual([false, false, false]);
-    expect(side().hidden).toBe(false);
-    expect(side().style.width).toBe('');
-  });
-
-  it('フォルダを開いていないとき、目次を隠すと境目も隠れる。もう一度出すと境目も出る', async () => {
+  it('フォルダを開いていないときも、Ctrl+B で隠すと境目も隠れる。もう一度出すと境目も出る', async () => {
     await start();
     clickOutline();
     await settle();
     expect(shown()).toEqual([false, true, true]);
-    clickOutline();
+    ctrlB();
     await settle();
-    expect(shown()).toEqual([false, false, false]);
-    expect(side().hidden).toBe(false);
-    expect(side().style.width).toBe('');
-    clickOutline();
+    expect([isShown(side()), isShown(resizer())]).toEqual([false, false]);
+    ctrlB();
     await settle();
     expect(shown()).toEqual([false, true, true]);
   });
 
-  it('一覧も目次も隠したと覚えていれば、前のフォルダを開いて起動しても、境目は出ない', async () => {
+  it('左側を隠したと覚えていれば、前のフォルダを開いて起動しても、左側も境目も出ない', async () => {
     localStorage.setItem('markmaid.sidebar', '{"visible":false,"width":300}');
-    localStorage.setItem('markmaid.outline', '{"visible":false}');
+    localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
-    expect(shown()).toEqual([false, false, false]);
+    expect([isShown(side()), isShown(resizer())]).toEqual([false, false]);
   });
 });
 
-describe('目次だけを出しているときに「一覧」を隠しても、境目は消えない（§5.5「#sidebar-resizer は…どちらかが出ていれば出し」）', () => {
-  it('「一覧」のボタン・Ctrl+B のどちらで一覧を隠しても、目次が出ていれば境目は出たまま', async () => {
+// T08 で書き換えた。前は「「一覧」のボタン・Ctrl+B・メニューで一覧を隠しても、目次が出ていれば境目は消えない」。
+// 今は一覧を畳むのはフォルダの段の見出しで、Ctrl+B・メニューは左側全体を隠す（§5.6）
+describe('目次だけを出しているときに一覧の段を畳んでも、境目は消えない（§5.6）', () => {
+  it('フォルダの段の見出しで一覧を畳んでも、目次が出ていれば境目は出たまま。もう一度で一覧が出る', async () => {
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
     expect(shown()).toEqual([true, true, true]);
-
-    clickSidebar();
+    clickFolder();
     await settle();
     expect(shown()).toEqual([false, true, true]);
-    clickSidebar();
-    await settle();
-    expect(shown()).toEqual([true, true, true]);
-
-    ctrlB();
-    await settle();
-    expect(shown()).toEqual([false, true, true]);
-    ctrlB();
+    clickFolder();
     await settle();
     expect(shown()).toEqual([true, true, true]);
     expect(problems).toEqual([]);
   });
 
-  // キーの直後（300 ms 以内）のメニューは、同じ操作の二重として捨てられる（createCommandGate）。そのため別のケースにする
-  it('メニューの「一覧を出す・隠す」で一覧を隠しても、目次が出ていれば境目は出たまま', async () => {
+  it('メニューの「サイドバーを出す・隠す」は、左側全体を隠す（境目も隠れる）', async () => {
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
     expect(shown()).toEqual([true, true, true]);
     expect(h.menu).not.toBeNull();
     h.menu!('toggle-sidebar');
     await settle();
-    expect(shown()).toEqual([false, true, true]);
+    expect([isShown(side()), isShown(resizer())]).toEqual([false, false]);
     expect(problems).toEqual([]);
   });
 
-  it('一覧を隠すと覚えていて、前のフォルダの復元が後で終わっても、目次が出ていれば境目は出たまま', async () => {
-    localStorage.setItem('markmaid.sidebar', '{"visible":false,"width":300}');
+  it('一覧の段を畳んだと覚えていて、前のフォルダの復元が後で終わっても、畳んだまま。目次と境目は出たまま', async () => {
+    localStorage.setItem('markmaid.sidebar', '{"visible":true,"width":300}');
     localStorage.setItem('markmaid.outline', '{"visible":true}');
+    localStorage.setItem('markmaid.side', '{"folderOpen":false,"split":0.5}');
     let finish: (folder: { id: number; name: string }) => void = () => {};
     h.restoreFolder = () =>
       new Promise((resolve) => {
@@ -532,15 +524,15 @@ describe('目次だけを出しているときに「一覧」を隠しても、�
     await start();
     expect(shown()).toEqual([false, true, true]);
     finish(FOLDER);
-    await until(() => !$('#toggle-sidebar').hidden, '「一覧」のボタンが出る');
+    await until(() => $('#folder-header').textContent === FOLDER.name, 'フォルダの段の見出しに名前が出る');
     await settle();
     expect(shown()).toEqual([false, true, true]);
-    expect(outline().style.width).toBe('300px');
-    // 一覧を出すと、目次と同じ幅で出る
-    clickSidebar();
+    expect(width()).toBe('300px');
+    // 一覧の段を開くと、同じ幅で出る
+    clickFolder();
     await settle();
     expect(shown()).toEqual([true, true, true]);
-    expect(widths()).toEqual(['300px', '300px']);
+    expect(width()).toBe('300px');
   });
 });
 
@@ -550,7 +542,7 @@ describe('狭いウィンドウ（420 px）でも、目次が本文に重なら�
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await startWithFolder();
     expect(shown()).toEqual([true, true, true]);
-    expect(widths()).toEqual(['160px', '160px']);
+    expect(width()).toBe('160px');
     expect($('.content').contains(outline())).toBe(false);
     const check = (): void => {
       expect(outline().hasAttribute('data-overlay')).toBe(false);
@@ -566,8 +558,8 @@ describe('狭いウィンドウ（420 px）でも、目次が本文に重なら�
     resize(1200);
     await settle();
     check();
-    // 両方出ているので、ウィンドウを広げると両方とも覚えた幅（既定 240）に戻る
-    await until(() => widths().join() === '240px,240px', 'ウィンドウ 1200 で両方 240px');
+    // ウィンドウを広げると、覚えた幅（既定 240）に戻る
+    await until(() => side().style.width === '240px', 'ウィンドウ 1200 で 240px');
     expect(problems).toEqual([]);
   });
 });

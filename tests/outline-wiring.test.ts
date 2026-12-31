@@ -4,7 +4,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // 指示書 §5.2 の main.ts のつなぎと、§6 T04 の受け入れ条件のうち画面全体で確かめられるものを、
 // index.html と main.ts を本物のまま動かして確かめる。
-// - 「目次」のボタンで出し入れし、aria-pressed を合わせ、localStorage の markmaid.outline に覚える。次の起動でも同じ
+// - 「目次」の段の見出しで出し入れし、aria-expanded を合わせ、localStorage の markmaid.outline に覚える。次の起動でも同じ
+//   （T08 で、押すものをツールバーの「目次」ボタンから段の見出しに、見る属性を aria-pressed から aria-expanded に替えた。
+//   確かめる動きは変えていない。設計メモ T08「期待値を変えた既存テスト」）
 // - localStorage が使えなくても、出し入れはできる
 // - タブを移ると、そのタブの目次に替わる。見出しが無ければ「見出しがありません」
 // - 見出しを押すと、その見出しが表示画面（.preview-pane）の上端に来る。末尾に近い見出しは、動ける所まで
@@ -209,7 +211,8 @@ afterEach(() => {
 // ---------------------------------------------------------------- 操作と観察
 const $ = <T extends HTMLElement>(q: string): T => document.querySelector<T>(q)!;
 const nav = (): HTMLElement => $('#outline');
-const button = (): HTMLButtonElement => $<HTMLButtonElement>('#toggle-outline');
+/** T08 で、ツールバーの「目次」ボタン（#toggle-outline、aria-pressed）を、目次の段の見出し（#outline-header、aria-expanded）に替えた */
+const button = (): HTMLButtonElement => $<HTMLButtonElement>('#outline-header');
 const rows = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('#outline button.outline-row')];
 const rowTexts = (): string[] => rows().map((r) => r.textContent ?? '');
 const pane = (): HTMLElement => $('.preview-pane');
@@ -268,7 +271,7 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
   it('初めは隠れていて、ボタンは押されていない（覚えた値が無いとき）', async () => {
     await start([A]);
     expect(nav().hidden).toBe(true);
-    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
     expect(problems).toEqual([]);
   });
 
@@ -277,7 +280,7 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
     button().click();
     await settle();
     expect(nav().hidden).toBe(false);
-    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
     expect(rowTexts()).toEqual(['位置 0 あ', '位置 800 い', '位置 1900 う']);
     expect(rows().map((r) => r.dataset['level'])).toEqual(['1', '2', '3']);
     expect(stored()).toEqual({ visible: true });
@@ -285,7 +288,7 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
     button().click();
     await settle();
     expect(nav().hidden).toBe(true);
-    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
     expect(stored()).toEqual({ visible: false });
     expect(problems).toEqual([]);
   });
@@ -296,14 +299,14 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
     await settle();
     await restart([B]);
     expect(nav().hidden).toBe(false);
-    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
     expect(rowTexts()).toEqual(['位置 0 か', '位置 300 き']);
 
     button().click();
     await settle();
     await restart([B]);
     expect(nav().hidden).toBe(true);
-    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
     expect(problems).toEqual([]);
   });
 
@@ -311,7 +314,7 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
     localStorage.setItem('markmaid.outline', '{"visible":true}');
     await start();
     expect(nav().hidden).toBe(false);
-    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
     expect(rows()).toEqual([]);
     expect(nav().textContent).toBe('見出しがありません');
   });
@@ -320,7 +323,7 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
     localStorage.setItem('markmaid.outline', raw);
     await start([A]);
     expect(nav().hidden).toBe(true);
-    expect(button().getAttribute('aria-pressed')).toBe('false');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
     button().click();
     await settle();
     expect(nav().hidden).toBe(false);
@@ -340,12 +343,12 @@ describe('「目次」のボタンで出し入れし、覚える（§5.2、H13�
       button().click();
       await settle();
       expect(nav().hidden).toBe(false);
-      expect(button().getAttribute('aria-pressed')).toBe('true');
+      expect(button().getAttribute('aria-expanded')).toBe('true');
       expect(rowTexts()).toEqual(['位置 0 あ', '位置 800 い', '位置 1900 う']);
       button().click();
       await settle();
       expect(nav().hidden).toBe(true);
-      expect(button().getAttribute('aria-pressed')).toBe('false');
+      expect(button().getAttribute('aria-expanded')).toBe('false');
       expect(problems).toEqual([]);
     } finally {
       getSpy.mockRestore();

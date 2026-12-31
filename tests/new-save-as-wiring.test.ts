@@ -6,10 +6,11 @@ import type { FolderEntry, FolderInfo, FolderListing } from '../src/ports/folder
 
 // 文字を入れた 100 ms 後に CodeMirror が補完を調べる。その前に画面の環境が片付くと、
 // 「this.win.requestAnimationFrame is not a function」の処理されない誤りになることがある（設計メモ T07）。
-// ファイルの最後に、本物の時計で 200 ms 待ってから終える。期待値は変えない。
+// ファイルの最後に、本物の時計で待ってから終える。期待値は変えない。
+// T08 で、描き直しのタイマーも待つように 200 ms から 400 ms にした（指示書 §6 T08「一緒に直すテスト」。設計メモ T08）。
 const realSetTimeoutForEnd = globalThis.setTimeout;
 afterAll(async () => {
-  await new Promise<void>((resolve) => realSetTimeoutForEnd(resolve, 200));
+  await new Promise<void>((resolve) => realSetTimeoutForEnd(resolve, 400));
 });
 
 // 指示書 §5.1 の main.ts の節と、§6 T04 の受け入れ条件を、index.html と main.ts を本物のまま動かして確かめる。

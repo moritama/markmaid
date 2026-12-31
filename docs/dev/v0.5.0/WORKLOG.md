@@ -205,3 +205,19 @@
   - 版上げ: `package.json`、`package-lock.json`（先頭と `packages[""]` の 2 か所）、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`（`markmaid` のみ）を 0.5.0 に更新し、`npm install` や `cargo` は実行せず依存関係を維持した。
   - 軽さの確認: `src/`、`scripts/check-bundle.mjs`、`vite.config.ts`、`tauri.conf.json` は変更していない。`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認した（`npx tsc --noEmit` はサンドボックス制約で終了コード 255 のため直接実行した）。
 - 未解決: なし
+
+## T08 設計  (2027-01-01 06:39)
+- タスク ID・工程: T08 設計とテスト
+- 変更ファイル: docs/dev/v0.5.0/design/T08.md（新規）, tests/side-layout.test.ts（新規）, tests/side-sections-static.test.ts（新規）, tests/side-sections-wiring.test.ts（新規）, tests/folder-list-name.test.ts（新規）, tests/sidebar-wiring.test.ts, tests/sidebar-static.test.ts, tests/side-wiring.test.ts, tests/side-static.test.ts, tests/outline-static.test.ts, tests/outline-wiring.test.ts, tests/outline-toggle-wiring.test.ts, tests/recent-wiring.test.ts, tests/menu-wiring.test.ts, tests/menu-commands-static.test.ts, tests/menu-commands-platform.test.ts, tests/menu-rust.test.ts, tests/readme.test.ts, tests/history-wiring.test.ts, tests/recent-static.test.ts, tests/dirty-marks-wiring.test.ts, tests/restore-wiring.test.ts, tests/tabs-wiring.test.ts, tests/tasks-wiring.test.ts, tests/new-save-as-wiring.test.ts
+- 判断したこと:
+  - `markmaid.sidebar` の visible は左側全体、`markmaid.outline` の visible は目次の段の開閉、新しい `markmaid.side` は `{folderOpen, split}` と読んだ。`#side.hidden` を変えるのは左側全体の出し入れだけで、段の開閉は `aria-expanded`・中身の `hidden`・段の `style.flex` で表す。
+  - 段の高さの割合は `style.flex` の伸びる割合の比で見る（実装が `s` と `1 − s` でも、比が同じ別の数でも通る）。畳んだ段は `0 0 auto`、開いた段の基準は `0px`。
+  - 境目は `#side`・`#side-divider` の `getBoundingClientRect` を差し替え、`split = clampSplit((clientY − ずれ − top) / height, height)` の式で期待値を計算した（設計メモ「仕様の解釈」）。引いている間は覚えず、離す・取り消すときに 1 回だけ覚える。
+  - Cmd+Shift+O は「目次が見えていれば畳む。見えていなければ左側を出して目次の段を開く」。フォルダが開けたら（起動の復元を除く）左側を出しフォルダの段を開く。
+  - フォルダの名前は見出しに出すので、`folderList.render('', …)` で頭の行を作らないことを `folder-list.ts` の単体テストで見る。
+  - 「長い一覧で伸びない」は jsdom に大きさが無いので CSS の静的なテストと目視確認で見る。
+  - 指示どおり、編集画面に文字を入れて `main.ts` を動かすテストの `afterAll` で、本物の `setTimeout` で 400 ms 待つ（期待値は変えない）。
+  - 試作（コミットしない `.agy-out/proto/`。読み込み先の差し替えで動かし、`src/` は変えていない）で、全 107 ファイル・2377 件と総合チェックの T08 の 4 件が通ることを確かめた。実装の前は 17 ファイル・169 件が「機能がまだ無い」ことで落ち、変えていないテストはすべて通る。`npx tsc --noEmit` の誤りは `../src/core/side-layout` が無い 1 件だけ。
+- 期待値を変えた既存テスト: 設計メモ T08「期待値を変えた既存テスト」に全件（§6 T08 で変えてよいと決まったファイルだけ）。
+- 外部の事実: jsdom 31.3.0 の `style.flex` の読み分けと `setPointerCapture` の例外（`node_modules/` のソースと試作で確認）。Tauri は新しい API を使わない。
+- 未解決: なし。

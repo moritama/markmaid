@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { rulesFor, stripCssComments } from './helpers/css-rules';
 
 // 指示書 §5.5（置き場所：左側の二段）の index.html と style.css、§6 T07 のうち、文字を読んで確かめられる部分。
+// T08 で、§5.6 と食い違う所（#side の中の形・#side の hidden・::before の「目次」・段の間の線）を書き換えた（設計メモ T08）。
+// T08 で足した段の見出し・境目・hidden の規則は tests/side-sections-static.test.ts。
 // jsdom には大きさが無いので、二段の高さ・それぞれの中だけのスクロール・窓が伸びないことは CSS の文字で確かめ、
 // 見た目は目視（設計メモ T07「目視確認」）。動きは tests/side-wiring.test.ts。
 
@@ -60,16 +62,23 @@ describe('index.html（§5.5）', () => {
     expect(kids[2]!.classList.contains('content')).toBe(true);
   });
 
-  it('#side の中は、一覧 #sidebar（上の段）と目次 #outline（下の段）の 2 つだけで、どちらも初めは hidden', () => {
+  // T08 で書き換えた（設計メモ T08「期待値を変えた既存テスト」）。前は「#side の中は #sidebar と #outline の 2 つだけ」。
+  // 今は §5.6 の形（フォルダの段・境目・目次の段）。一覧が上の段、目次が下の段なのは同じ
+  it('#side の中は、フォルダの段（#folder-section）→ 段の境目（#side-divider）→ 目次の段（#outline-section）。一覧と目次は初めは hidden', () => {
     const doc = parse();
     const side = doc.querySelector('#side')!;
-    expect([...side.children].map((e) => e.id)).toEqual(['sidebar', 'outline']);
-    expect([...side.children].every((e) => e.hasAttribute('hidden'))).toBe(true);
+    expect([...side.children].map((e) => e.id)).toEqual(['folder-section', 'side-divider', 'outline-section']);
+    expect([...side.querySelector('#folder-section')!.children].map((e) => e.id)).toEqual(['folder-header', 'sidebar', 'folder-empty']);
+    expect([...side.querySelector('#outline-section')!.children].map((e) => e.id)).toEqual(['outline-header', 'outline']);
+    for (const q of ['#sidebar', '#outline', '#folder-empty', '#side-divider']) {
+      expect(side.querySelector(q)?.hasAttribute('hidden'), q).toBe(true);
+    }
   });
 
-  it('#side には hidden も幅（style）も付けない', () => {
+  // T08 で書き換えた。前は「#side には hidden も幅（style）も付けない」。今は初めは hidden で、main.ts が出す（§5.6 の index.html）
+  it('#side は初めは hidden で、幅（style）は index.html に書かない', () => {
     const side = parse().querySelector('#side')!;
-    expect(side.hasAttribute('hidden')).toBe(false);
+    expect(side.hasAttribute('hidden')).toBe(true);
     expect(side.hasAttribute('style')).toBe(false);
   });
 
@@ -121,13 +130,11 @@ describe('style.css: 二段の並び（§5.5、§6 T07）', () => {
     expect(overflow.at(-1), `.${name} の overflow`).toMatch(/^auto$|^(hidden|visible|clip) auto$|^auto auto$/);
   });
 
-  it('目次の段の頭に「目次」と出すのは CSS の ::before（文字は「目次」、太さはフォルダの名前と同じ）', () => {
-    const all = css();
-    const before = rulesFor(all, selects(/(\.outline|#outline)(?![\w-])[^\s>+~]*::before$/));
-    expect(before).toMatch(/content\s*:\s*(['"])目次\1/);
-    const folderWeight = values(rulesFor(all, selects(/(^|[\s>+~])\.folder-name$/)), 'font-weight').at(-1);
-    expect(folderWeight).toBeDefined();
-    expect(values(before, 'font-weight').at(-1)).toBe(folderWeight);
+  // T08 で書き換えた。前は「目次の段の頭に「目次」と出すのは CSS の ::before」。§5.6「目次の段の .outline::before の「目次」は消す」。
+  // 段の頭の「目次」は、段の見出し #outline-header の文字になった（tests/side-sections-static.test.ts）
+  it('#outline の ::before に「目次」の文字を出さない（段の見出しと二重にしない）', () => {
+    const before = rulesFor(css(), selects(/(\.outline|#outline)(?![\w-])[^\s>+~]*::before$/));
+    expect(before).not.toMatch(/目次/);
   });
 });
 
@@ -194,9 +201,15 @@ describe('style.css: 段の間の線は、両方出ているときだけ（§5.5
     expect(lineIn(bodiesOf(otherSide), 'bottom')).toBe(true);
   });
 
-  it('両方出ているときは、一覧か目次のどちらかに、var(--line) の上・下の線がある', () => {
-    const { sidebar, outline } = setup(true, true);
-    expect(hasLine(sidebar) || hasLine(outline)).toBe(true);
+  // T08 で書き換えた。前は「両方出ているときは、一覧か目次のどちらかに、var(--line) の上・下の線がある」。
+  // 今は両方の段が開いているときだけ出る境目（#side-divider）が段の間の線になる（§5.6。出る・隠れるは tests/side-sections-wiring.test.ts）
+  it('両方出ているときに出る段の境目（#side-divider）は、var(--line) の色で見える（背景か線）', () => {
+    setup(true, true);
+    const divider = document.querySelector('#side-divider')!;
+    divider.removeAttribute('hidden');
+    const bodies = rulesMatching(divider);
+    const line = bodies.some((b) => /(?:^|[;\s])(?:background(?:-color)?|border(?:-[a-z-]+)?)\s*:[^;]*var\(--line\)/.test(b));
+    expect(line).toBe(true);
   });
 
   it('目次だけのときは、目次に上・下の線が無い', () => {

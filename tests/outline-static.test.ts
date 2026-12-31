@@ -23,30 +23,33 @@ const OUTLINE = /(^|[\s>+~])(nav)?(\.outline|#outline)(?![\w-])(\[[^\]]+\])*$/;
 const ROW = /(^|[\s>+~])(button)?\.outline-row$/;
 
 describe('index.html（§5.2）', () => {
-  it('ツールバーの「編集」（#toggle-mode）のすぐ右に「目次」のボタン #toggle-outline がある', () => {
+  // T08 で書き換えた（設計メモ T08「期待値を変えた既存テスト」）。前は「ツールバーの「編集」のすぐ右に「目次」のボタン
+  // #toggle-outline がある」。今はツールバーにボタンを置かず、目次の段の見出し #outline-header で開閉する（§5.6）
+  it('ツールバーに「目次」のボタン #toggle-outline は無い。目次の段の見出し #outline-header（「目次」）が #outline のすぐ前にある', () => {
     const doc = parse();
-    const b = doc.querySelector('.toolbar #toggle-outline');
+    expect(doc.querySelector('#toggle-outline')).toBeNull();
+    const b = doc.querySelector('#outline-header');
     expect(b?.tagName).toBe('BUTTON');
     expect(b?.getAttribute('type')).toBe('button');
-    expect(b?.getAttribute('aria-pressed')).toBe('false');
+    expect(b?.getAttribute('aria-expanded')).toBe('false');
     expect(b?.getAttribute('aria-controls')).toBe('outline');
-    expect(b?.getAttribute('title')).toBe('目次を出す・隠す');
     expect(b?.textContent?.trim()).toBe('目次');
-    expect(b?.hasAttribute('hidden')).toBe(false);
-    expect(b?.previousElementSibling?.id).toBe('toggle-mode');
+    expect(b?.nextElementSibling?.id).toBe('outline');
   });
 
   // T07 で書き換えた（設計メモ T07「期待値を変えた既存テスト」）。前は「.workspace の最後の子で、.content の後」（右端）。
-  // 今は左側の #side の中で、#sidebar の下の段（§5.5）
-  it('#outline は nav.outline（aria-label="目次"）で、初めは hidden。左側の #side の中で、#sidebar の後（下の段）', () => {
+  // 今は左側の #side の中で、#sidebar の下の段（§5.5）。T08 で、親を #side から #outline-section に直した（§5.6）
+  it('#outline は nav.outline（aria-label="目次"）で、初めは hidden。左側の #side の中で、#sidebar より後（下の段）', () => {
     const doc = parse();
     const o = doc.querySelector('#outline');
     expect(o?.tagName).toBe('NAV');
     expect(o?.classList.contains('outline')).toBe(true);
     expect(o?.getAttribute('aria-label')).toBe('目次');
     expect(o?.hasAttribute('hidden')).toBe(true);
-    expect(o?.parentElement?.id).toBe('side');
-    expect(o?.previousElementSibling?.id).toBe('sidebar');
+    expect(o?.parentElement?.id).toBe('outline-section');
+    expect(o?.closest('#side')).not.toBeNull();
+    const s = doc.querySelector('#sidebar')!;
+    expect(s.compareDocumentPosition(o!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(o?.children.length).toBe(0);
     const content = doc.querySelector('.workspace > .content')!;
     expect(o!.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);

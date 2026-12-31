@@ -174,7 +174,7 @@ describe('main.rs のコマンド（§4.2、H6）', () => {
       'restore_folder',
       'list_folder',
       'allow_folder_file',
-      'set_folder_menu',
+      // T08 で set_folder_menu を消した（§5.6。設計メモ T08）
     ]) {
       expect(names, n).toContain(n);
     }
