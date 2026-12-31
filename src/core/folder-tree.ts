@@ -23,6 +23,7 @@ export interface FolderTree {
   rows(): (TreeRow | TreeNote)[];
   choose(): Promise<boolean>;
   restore(): Promise<boolean>;
+  openFrom(pick: () => Promise<FolderInfo | null>): Promise<boolean>;
   toggle(relative: string): Promise<void>;
   refresh(): Promise<void>;
 }
@@ -170,6 +171,10 @@ export function createFolderTree(deps: { folders: Folders; onChange(): void }): 
 
     restore(): Promise<boolean> {
       return open(() => deps.folders.restore());
+    },
+
+    openFrom(pick: () => Promise<FolderInfo | null>): Promise<boolean> {
+      return open(pick);
     },
 
     async toggle(relative: string): Promise<void> {

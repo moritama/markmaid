@@ -171,3 +171,55 @@ impl Store {
         true
     }
 }
+
+/// 最近使った項目リストの先頭へパスを追加し、重複と件数上限を整理する
+pub fn push_recent(list: &mut Vec<String>, path: &str, same: impl Fn(&str) -> bool) {
+    if !is_valid_path(path) {
+        return;
+    }
+    list.retain(|p| p != path && !same(p));
+    list.insert(0, path.to_string());
+    list.truncate(MAX_RECENT);
+}
+
+/// パスを `/` と `\` で分割し、空でない要素だけを取り出す
+fn parts(path: &str) -> Vec<&str> {
+    path.split(['/', '\\']).filter(|p| !p.is_empty()).collect()
+}
+
+/// メニューに表示する各パスの見出しを作成する（同名重複の区別と `&` のエスケープを行う）
+pub fn labels(paths: &[String]) -> Vec<String> {
+    let name = |p: &str| p.rsplit(['/', '\\']).next().unwrap_or(p).to_string();
+    let parent = |p: &str| {
+        let v = parts(p);
+        if v.len() >= 2 {
+            Some(v[v.len() - 2].to_string())
+        } else {
+            None
+        }
+    };
+    let names: Vec<String> = paths.iter().map(|p| name(p)).collect();
+    let first: Vec<Option<String>> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            if names.iter().filter(|n| **n == names[i]).count() < 2 {
+                return Some(names[i].clone());
+            }
+            parent(p).map(|d| format!("{} — {}", names[i], d))
+        })
+        .collect();
+    paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let label = match &first[i] {
+                Some(l) if first.iter().filter(|x| x.as_deref() == Some(l.as_str())).count() < 2 => {
+                    l.clone()
+                }
+                _ => format!("{} — {}", names[i], p),
+            };
+            label.replace('&', "&&")
+        })
+        .collect()
+}

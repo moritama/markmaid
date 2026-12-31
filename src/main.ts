@@ -19,6 +19,7 @@ import { onOpenFiles } from './platform/tauri-launch';
 import { tauriLinkOpener } from './platform/tauri-link-opener';
 import { onCloseTab } from './platform/tauri-menu';
 import { tauriPrompts } from './platform/tauri-prompts';
+import { tauriRecent } from './platform/tauri-recent';
 import { createTauriWindow } from './platform/tauri-window';
 import { createFindBar, createFinder } from './ui/find';
 import { createFolderList } from './ui/folder-list';
@@ -278,12 +279,21 @@ function sync(): void {
   if (switched) checkExternal();
 }
 
+/** 最近使ったファイルへ 1 件ずつ呼んだ順に記録する列。 */
+let remembering: Promise<void> = Promise.resolve();
+
+/** 開いたまたは別名保存したファイルを最近使ったファイルへ順次記録する。失敗しても継続する。 */
+function rememberFile(path: string): void {
+  remembering = remembering.then(() => tauriRecent.rememberFile(path)).catch(() => {});
+}
+
 const tabs = createTabs({
   files: tauriFileAccess,
   prompts: tauriPrompts,
   fileKey: tauriFileKey,
   onChange: () => sync(),
   external: tauriExternalChanges,
+  onOpened: (path) => rememberFile(path),
 });
 
 /** 空の「無題」を編集モードで出し、エディタにフォーカスする。 */
@@ -467,8 +477,8 @@ appWindow.onDrop((paths) => void tabs.openPaths(paths)).catch(() => {});
 appWindow
   .guardClose(async () => {
     const ok = await tabs.confirmCloseAll();
-    // 覚えている途中の保存を最長 1 秒待ち、待つのに失敗しても閉じる
-    if (ok) await raceTimeout(tabMemory.settled(), 1000).catch(() => {});
+    // 前回のタブと最近使ったファイルの記録を合わせて最長 1 秒待ち、失敗しても閉じる
+    if (ok) await raceTimeout(Promise.all([tabMemory.settled(), remembering]), 1000).catch(() => {});
     return ok;
   })
   .catch(() => {
@@ -478,6 +488,32 @@ void onCloseTab(() => void tabs.close(tabs.activeId())).catch(() => {});
 void onMenuCommand((command) => {
   if (gate(command, 'menu')) runCommand(command);
 }).catch(() => {});
+
+/** 最近使ったフォルダのメニューから選ばれたフォルダを開く。 */
+function openRecentFolder(): void {
+  void tree
+    .openFrom(() => tauriRecent.takeFolder())
+    .then((opened) => {
+      if (opened) setSidebarVisible(true);
+    })
+    .catch(() => {
+      status.textContent = 'フォルダを開けませんでした。';
+    });
+}
+
+try {
+  void tauriRecent.onFolder(() => openRecentFolder()).catch(() => {});
+  void tauriRecent
+    .onMissing((item) => {
+      const list = item.kind === 'folder' ? '最近使ったフォルダ' : '最近使ったファイル';
+      void tauriPrompts
+        .notify(`「${item.name}」が見つかりません。${list}の一覧から外しました。`)
+        .catch(() => {});
+    })
+    .catch(() => {});
+} catch {
+  // 通知の購読に失敗してもアプリ自体は利用を続ける
+}
 
 window.addEventListener('focus', () => {
   checkExternal();

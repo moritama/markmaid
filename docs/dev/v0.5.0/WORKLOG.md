@@ -91,3 +91,13 @@
   - メニューで記録が変わる所（先頭へ・外す・消去）でも作り直すことを足した。限界: 1 つの関数の中で、片方の分岐だけ作り直しを忘れた形は文字では見分けない（共通の `changed` で最後に作り直す正しい書き方を落とさないため）。目視 (6) で確かめる。
   - `splitArgs` の `<` `>` は型の引数だけを数えるようにした（比べる演算子・`->`・`=>` で壊れない）。
   - 参照実装で、変えた 3 つのテストファイルと今あるテストファイルが全件通り、型検査の誤りが 0 であることを確かめた。実装の前は、T03 の 5 つのファイルの 99 件のうち 83 件が落ち、今ある 83 ファイルは通る。`npx tsc --noEmit` の誤りは、まだ無いモジュール・関数についてのものだけ。
+
+## T03 実装  (2026-12-31 14:50)
+- 変更ファイル: src-tauri/src/history.rs, src-tauri/src/main.rs, src/ports/recent.ts, src/platform/tauri-recent.ts, src/core/tabs.ts, src/core/folder-tree.ts, src/main.ts
+- 判断したこと:
+  - `src-tauri/src/history.rs`: 設計メモに従い標準ライブラリのみで `push_recent` と `labels` を実装。`push_recent` は `is_valid_path` が偽のときリストを変更せず即復帰し、`labels` は大文字小文字を区別した同名の有無・親フォルダ名・フルパス・`&` の `&&` 化を順に解決する形にした。
+  - `src-tauri/src/main.rs`: `RecentMenus` と `PendingRecentFolder` の状態を `manage` し、Windows / macOS 共通の `recent_submenus` で「最近使ったファイル」「最近使ったフォルダ」を生成、`setup` で `Store::open` の直後に `refresh_recent_menus` を呼んで起動直後のメニューを復元した。`remember_file` は `async` コマンドとして `fs_scope().is_allowed` を確認後に `Store` ロック外で `file_key` 比較を行い、`on_recent_menu` からの実体確認（`is_openable_file`・`is_dir`）は `std::thread::spawn` 内で記録（`files`・`folders`）に存在するパスのみを扱うようにした。
+  - `src/core/tabs.ts`: `TabsDeps.onOpened`（任意）を追加し、`openOne`（既存タブ遷移と新規オープン）および `watchPath` によるパス変化時（`save` / `saveAs` / `close` / `confirmCloseAll`）にのみ呼び、`restore` や上書き保存・外部変更再読込では呼ばない形にした。
+  - `src/core/folder-tree.ts`: `FolderTree.openFrom` を追加し、既存の競合制御付き `open` 経路へ委譲した。
+  - `src/main.ts`: `rememberFile` を Promise チェーンで直列化して失敗を握りつぶし後続を止めないようにし、`guardClose` では `Promise.all([tabMemory.settled(), remembering])` を単一の `raceTimeout(..., 1000)` で待機する形にした。`tauriRecent.onFolder` / `tauriRecent.onMissing` の購読も例外・拒否が漏れないよう保護した。
+- 未解決: なし（`./node_modules/.bin/tsc --noEmit` の終了コード 0 を確認）

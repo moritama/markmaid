@@ -8,7 +8,7 @@ mod paths;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::menu::MenuItem;
+use tauri::menu::{MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_fs::FsExt;
@@ -97,6 +97,27 @@ async fn file_key(app: tauri::AppHandle, path: String) -> Option<String> {
 
 const FOLDER_FILE: &str = "folder.json";
 const HISTORY_FILE: &str = "history.txt";
+const RECENT_FOLDER_EVENT: &str = "markmaid://recent-folder";
+const RECENT_MISSING_EVENT: &str = "markmaid://recent-missing";
+const RECENT_FILE_PREFIX: &str = "recent-file:";
+const RECENT_FOLDER_PREFIX: &str = "recent-folder:";
+const CLEAR_RECENT_FILES_ID: &str = "clear-recent-files";
+const CLEAR_RECENT_FOLDERS_ID: &str = "clear-recent-folders";
+
+/// 「最近使ったファイル」「最近使ったフォルダ」のサブメニュー（作り直しに使う）
+#[derive(Default)]
+struct RecentMenus(Mutex<Option<(Submenu<tauri::Wry>, Submenu<tauri::Wry>)>>);
+
+/// 最近使ったフォルダのメニューで選ばれ、画面が取りに来るのを待つフォルダ
+#[derive(Default)]
+struct PendingRecentFolder(Mutex<Option<PathBuf>>);
+
+/// markmaid://recent-missing のペイロード
+#[derive(Clone, serde::Serialize)]
+struct MissingRecent {
+    kind: &'static str,
+    name: String,
+}
 
 /// 画面に返すフォルダ情報
 #[derive(serde::Serialize)]
@@ -133,6 +154,136 @@ fn open_folder(app: &tauri::AppHandle, root: PathBuf) -> Option<FolderInfo> {
     Some(FolderInfo { id, name })
 }
 
+/// folder.json に開いたフォルダを書き込む
+fn save_folder_file(app: &tauri::AppHandle, text: &str) {
+    if let Some(file) = folder_file(app) {
+        if let Some(parent) = file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let payload = serde_json::json!({ "path": text }).to_string();
+        let _ = std::fs::write(&file, payload);
+    }
+}
+
+/// 「最近使ったファイル」「最近使ったフォルダ」のサブメニューを作成し、状態に保持する
+fn recent_submenus(
+    app: &tauri::AppHandle,
+) -> tauri::Result<(Submenu<tauri::Wry>, Submenu<tauri::Wry>)> {
+    let files = Submenu::new(app, "最近使ったファイル", false)?;
+    let folders = Submenu::new(app, "最近使ったフォルダ", false)?;
+    if let Ok(mut slot) = app.state::<RecentMenus>().0.lock() {
+        *slot = Some((files.clone(), folders.clone()));
+    }
+    Ok((files, folders))
+}
+
+/// サブメニューの中身を記録どおりに入れ替える（メインスレッドで呼ぶ）
+fn fill_recent(
+    app: &tauri::AppHandle,
+    menu: &Submenu<tauri::Wry>,
+    prefix: &str,
+    clear_id: &str,
+    list: &[String],
+) -> tauri::Result<()> {
+    for _ in 0..menu.items()?.len() {
+        menu.remove_at(0)?;
+    }
+    for (path, label) in list.iter().zip(history::labels(list)) {
+        let item = MenuItem::with_id(app, format!("{prefix}{path}"), label, true, None::<&str>)?;
+        menu.append(&item)?;
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        clear_id,
+        "一覧を消去",
+        true,
+        None::<&str>,
+    )?)?;
+    menu.set_enabled(!list.is_empty())
+}
+
+/// 記録の変化に応じてメインスレッドでサブメニューを再構築する
+fn refresh_recent_menus(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        // State のロックは写しを取ってすぐ解放する
+        let menus = handle
+            .state::<RecentMenus>()
+            .0
+            .lock()
+            .ok()
+            .and_then(|m| m.clone());
+        let Some((files, folders)) = menus else {
+            return;
+        };
+        let saved = handle.state::<history::Store>().read();
+        let _ = fill_recent(
+            &handle,
+            &files,
+            RECENT_FILE_PREFIX,
+            CLEAR_RECENT_FILES_ID,
+            &saved.files,
+        );
+        let _ = fill_recent(
+            &handle,
+            &folders,
+            RECENT_FOLDER_PREFIX,
+            CLEAR_RECENT_FOLDERS_ID,
+            &saved.folders,
+        );
+    });
+}
+
+/// 最近使ったファイルの先頭へ追加する。同一ファイル判定は Store のロック外で先に行う
+fn push_recent_file(app: &tauri::AppHandle, text: &str) {
+    let key = paths::file_key(std::path::Path::new(text));
+    let saved = app.state::<history::Store>().read();
+    let same: Vec<String> = match &key {
+        Some(k) => saved
+            .files
+            .iter()
+            .filter(|p| paths::file_key(std::path::Path::new(p)).as_ref() == Some(k))
+            .cloned()
+            .collect(),
+        None => Vec::new(),
+    };
+    let text = text.to_string();
+    if app
+        .state::<history::Store>()
+        .update(move |h| history::push_recent(&mut h.files, &text, |p| same.iter().any(|s| s == p)))
+    {
+        refresh_recent_menus(app);
+    }
+}
+
+/// 最近使ったフォルダの先頭へ追加する
+fn push_recent_folder(app: &tauri::AppHandle, text: &str) {
+    let text = text.to_string();
+    if app
+        .state::<history::Store>()
+        .update(move |h| history::push_recent(&mut h.folders, &text, |_| false))
+    {
+        refresh_recent_menus(app);
+    }
+}
+
+/// 開いたファイルを最近使ったファイルへ追加する（すでに許可済みのパスのみ。H6）
+#[tauri::command]
+async fn remember_file(app: tauri::AppHandle, path: String) {
+    if !app.fs_scope().is_allowed(&PathBuf::from(&path)) {
+        return;
+    }
+    push_recent_file(&app, &path);
+}
+
+/// 最近使ったフォルダのメニューで選ばれたフォルダを取り出して開く
+#[tauri::command]
+async fn take_recent_folder(app: tauri::AppHandle) -> Option<FolderInfo> {
+    let root = app.state::<PendingRecentFolder>().0.lock().ok()?.take()?;
+    open_folder(&app, root)
+}
+
 /// OS のダイアログでフォルダを選び、設定ファイルへ保存して開く
 #[tauri::command]
 async fn choose_folder(
@@ -146,13 +297,8 @@ async fn choose_folder(
     let Some(text) = root.to_str().map(str::to_string) else {
         return Err("このフォルダは開けません".into());
     };
-    if let Some(file) = folder_file(&app) {
-        if let Some(parent) = file.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let payload = serde_json::json!({ "path": text }).to_string();
-        let _ = std::fs::write(&file, payload);
-    }
+    save_folder_file(&app, &text);
+    push_recent_folder(&app, &text);
     open_folder(&app, root)
         .map(Some)
         .ok_or_else(|| "このフォルダは開けません".into())
@@ -286,6 +432,8 @@ fn main() {
         .manage(folders::OpenFolder::default())
         .manage(FolderMenuItem::default())
         .manage(history::Store::default())
+        .manage(RecentMenus::default())
+        .manage(PendingRecentFolder::default())
         .invoke_handler(tauri::generate_handler![
             read_image,
             take_opened_files,
@@ -296,13 +444,17 @@ fn main() {
             allow_folder_file,
             set_folder_menu,
             restore_tabs,
-            remember_tabs
+            remember_tabs,
+            remember_file,
+            take_recent_folder
         ])
         .setup(|app| {
             // 前回のタブと最近使ったものの記録を開く（起動の引数を読むより前に行う）
             if let Ok(dir) = app.path().app_config_dir() {
                 app.state::<history::Store>().open(dir.join(HISTORY_FILE));
             }
+            // メニュー構築は setup より前に走るため、記録読込後にサブメニューを作り直す
+            refresh_recent_menus(app.handle());
             // 相対パスは今のフォルダから見る。canonicalize は Windows で \\?\ になるため使わない
             let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
@@ -356,13 +508,90 @@ const CLOSE_TAB_ID: &str = "markmaid-close-tab";
 const CLOSE_TAB_EVENT: &str = "markmaid://close-tab";
 const MENU_EVENT: &str = "markmaid://menu";
 
-/// メニュー項目の選択イベントを終了・タブ閉じ・一般コマンドへ振り分ける
+/// 最近使ったファイル・フォルダ関連のメニュー項目を処理した場合は true を返す
+fn on_recent_menu(app: &tauri::AppHandle, id: &str) -> bool {
+    if let Some(path) = id.strip_prefix(RECENT_FILE_PREFIX) {
+        let app = app.clone();
+        let path = PathBuf::from(path);
+        // ファイル実体の確認はメニューのイベントスレッドで行わない
+        std::thread::spawn(move || open_recent_file(&app, path));
+    } else if let Some(path) = id.strip_prefix(RECENT_FOLDER_PREFIX) {
+        let app = app.clone();
+        let path = PathBuf::from(path);
+        std::thread::spawn(move || open_recent_folder(&app, path));
+    } else if id == CLEAR_RECENT_FILES_ID {
+        if app.state::<history::Store>().update(|h| h.files.clear()) {
+            refresh_recent_menus(app);
+        }
+    } else if id == CLEAR_RECENT_FOLDERS_ID {
+        if app.state::<history::Store>().update(|h| h.folders.clear()) {
+            refresh_recent_menus(app);
+        }
+    } else {
+        return false;
+    }
+    true
+}
+
+/// 最近使ったファイルを開く。自分の記録にあるパスだけを許可対象として扱う（H6）
+fn open_recent_file(app: &tauri::AppHandle, path: PathBuf) {
+    let Some(text) = path.to_str().map(str::to_string) else {
+        return;
+    };
+    if !app.state::<history::Store>().read().files.contains(&text) {
+        return;
+    }
+    if paths::is_openable_file(&path) {
+        queue_open(app, path);
+    } else {
+        forget_recent(app, "file", &text);
+    }
+}
+
+/// 最近使ったフォルダを開く。自分の記録にあるパスだけを扱う（H6）
+fn open_recent_folder(app: &tauri::AppHandle, path: PathBuf) {
+    let Some(text) = path.to_str().map(str::to_string) else {
+        return;
+    };
+    if !app.state::<history::Store>().read().folders.contains(&text) {
+        return;
+    }
+    if path.is_dir() {
+        save_folder_file(app, &text);
+        push_recent_folder(app, &text);
+        if let Ok(mut slot) = app.state::<PendingRecentFolder>().0.lock() {
+            *slot = Some(path);
+        }
+        let _ = app.emit(RECENT_FOLDER_EVENT, ());
+    } else {
+        forget_recent(app, "folder", &text);
+    }
+}
+
+/// 見つからなくなった項目を記録から外し、メニューを更新して画面へ通知する
+fn forget_recent(app: &tauri::AppHandle, kind: &'static str, text: &str) {
+    let gone = text.to_string();
+    let changed = app.state::<history::Store>().update(move |h| {
+        if kind == "file" {
+            h.files.retain(|p| *p != gone);
+        } else {
+            h.folders.retain(|p| *p != gone);
+        }
+    });
+    if changed {
+        refresh_recent_menus(app);
+    }
+    let name = text.rsplit(['/', '\\']).next().unwrap_or(text).to_string();
+    let _ = app.emit(RECENT_MISSING_EVENT, MissingRecent { kind, name });
+}
+
+/// メニュー項目の選択イベントを終了・タブ閉じ・最近使ったもの・一般コマンドへ振り分ける
 fn on_menu(app: &tauri::AppHandle, id: &str) {
     if id == QUIT_ID {
         request_quit(app);
     } else if id == CLOSE_TAB_ID {
         let _ = app.emit(CLOSE_TAB_EVENT, ());
-    } else {
+    } else if !on_recent_menu(app, id) {
         let _ = app.emit(MENU_EVENT, id);
     }
 }
@@ -382,6 +611,7 @@ fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri
     let open_item = MenuItem::with_id(app, "open", "開く...\tCtrl+O", true, None::<&str>)?;
     let open_folder_item =
         MenuItem::with_id(app, "open-folder", "フォルダを開く...", true, None::<&str>)?;
+    let (recent_files, recent_folders) = recent_submenus(app)?;
     let save_item = MenuItem::with_id(app, "save", "保存\tCtrl+S", true, None::<&str>)?;
     let save_as_item = MenuItem::with_id(
         app,
@@ -406,6 +636,8 @@ fn windows_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri
             &new_item,
             &open_item,
             &open_folder_item,
+            &recent_files,
+            &recent_folders,
             &PredefinedMenuItem::separator(app)?,
             &save_item,
             &save_as_item,
@@ -508,6 +740,7 @@ fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
     let open_item = MenuItem::with_id(app, "open", "開く...", true, Some("CmdOrCtrl+O"))?;
     let open_folder_item =
         MenuItem::with_id(app, "open-folder", "フォルダを開く...", true, None::<&str>)?;
+    let (recent_files, recent_folders) = recent_submenus(app)?;
     let save_item = MenuItem::with_id(app, "save", "保存", true, Some("CmdOrCtrl+S"))?;
     let save_as_item = MenuItem::with_id(
         app,
@@ -525,6 +758,8 @@ fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
             &new_item,
             &open_item,
             &open_folder_item,
+            &recent_files,
+            &recent_folders,
             &PredefinedMenuItem::separator(app)?,
             &save_item,
             &save_as_item,

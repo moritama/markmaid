@@ -18,6 +18,7 @@ export interface TabsDeps {
   fileKey(path: string): Promise<string | null>;
   onChange(): void;
   external?: ExternalChanges;
+  onOpened?(path: string): void;
 }
 
 /** 画面に表示するタブの情報。 */
@@ -126,6 +127,25 @@ export function createTabs(deps: TabsDeps): Tabs {
     return p;
   };
 
+  /** ファイルを開いた・新しい場所へ保存した通知を送る（例外が出ても処理は止めない）。 */
+  const opened = (path: string | null): void => {
+    if (path === null) return;
+    try {
+      deps.onOpened?.(path);
+    } catch {
+      // 記録処理が失敗しても開く・保存の動作自体は継続する
+    }
+  };
+
+  /** 操作の前後でタブのパスが新しい場所へ変わった場合だけ onOpened を呼ぶ。 */
+  const watchPath = async <T>(tab: Tab, fn: () => Promise<T>): Promise<T> => {
+    const before = tab.session.state().path;
+    const result = await fn();
+    const after = tab.session.state().path;
+    if (after !== null && after !== before) opened(after);
+    return result;
+  };
+
   const keyOf = async (path: string): Promise<string | null> => {
     try {
       return (await deps.fileKey(path)) ?? null;
@@ -220,6 +240,7 @@ export function createTabs(deps: TabsDeps): Tabs {
     if (existing !== undefined) {
       currentId = existing.id;
       deps.onChange();
+      opened(existing.session.state().path);
       return;
     }
 
@@ -245,6 +266,7 @@ export function createTabs(deps: TabsDeps): Tabs {
     }
     currentId = tab.id;
     deps.onChange();
+    opened(path);
   };
 
   const openList = async (paths: string[]): Promise<void> => {
@@ -363,7 +385,7 @@ export function createTabs(deps: TabsDeps): Tabs {
             currentId = tab.id;
             deps.onChange();
           }
-          const ok = await tab.session.confirmClose();
+          const ok = await watchPath(tab, () => tab.session.confirmClose());
           if (!ok) return false;
         }
 
@@ -390,13 +412,13 @@ export function createTabs(deps: TabsDeps): Tabs {
     save(): Promise<boolean> {
       // 待機中にアクティブタブが切り替わっても、呼び出し時点のタブを保存対象にする
       const target = activeTab();
-      return serial(() => target.session.save());
+      return serial(() => watchPath(target, () => target.session.save()));
     },
 
     saveAs(): Promise<boolean> {
       // 待機中にアクティブタブが切り替わっても、呼び出し時点のタブを保存対象にする
       const target = activeTab();
-      return serial(() => target.session.saveAs());
+      return serial(() => watchPath(target, () => target.session.saveAs()));
     },
 
     confirmCloseAll(): Promise<boolean> {
@@ -407,7 +429,7 @@ export function createTabs(deps: TabsDeps): Tabs {
             currentId = tab.id;
             deps.onChange();
           }
-          const ok = await tab.session.confirmClose();
+          const ok = await watchPath(tab, () => tab.session.confirmClose());
           if (!ok) return false;
         }
         return true;
