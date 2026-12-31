@@ -1,6 +1,6 @@
 {
   "version": "0.5.0",
-  "commit": "f336198",
+  "commit": "ce37529",
   "options": [],
   "results": [
     {
@@ -8,12 +8,6 @@
       "title": "起点の子孫で、ブランチが正しい",
       "status": "PASS",
       "detail": ""
-    },
-    {
-      "id": "C01b",
-      "title": "未コミットの変更が無い",
-      "status": "WARN",
-      "detail": "2 件（ほかの項目は途中の変更を見ている可能性があります）:  M docs/dev/v0.5.0/WORKLOG.md, ?? docs/dev/v0.5.0/COMPLETION_REPORT.md"
     },
     {
       "id": "C02",
